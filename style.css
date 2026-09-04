@@ -1,54 +1,39 @@
-/* ============================================================================
- * Bookmark New Tab — stylesheet
- *
- * Layout model
- * ------------
- * Each top-level folder is a `.folder-section`: a bordered card wrapping
- * a flex-wrap stream of tiles. Tiles are either a folder label
- * (`.tile.field`) or a bookmark link (`.tile.bookmark`); a folder's
- * children may include both, and any subfolder is flattened into the
- * same stream. No nested boxes — subfolder labels appear inline, with
- * their nesting depth shown by a small numeric badge on the icon.
- * ========================================================================== */
+/* Bookmark New Tab — stylesheet */
 
 :root {
-  /* Tile width is derived from the layout, not hardcoded:
-   *   (vw − 2 * --page-pad-x) → usable width inside page padding
-   *   − (--tiles-per-row − 1) * --gap-x  → space taken by inter-tile gaps
-   *   / --tiles-per-row       → per-tile width
-   * Bound by --tile-min / --tile-max at extreme viewports. */
-  --page-pad-x: 30px;
-  --tile-min: 120px;
-  --tile-max: 320px;
-  --tiles-per-row: 10;
-  --tile-width: clamp(
-    var(--tile-min),
-    calc(
-      (100vw - 2 * var(--page-pad-x)
-        - (var(--tiles-per-row) - 1) * var(--gap-x))
-      / var(--tiles-per-row)
-    ),
-    var(--tile-max)
-  );
-  --row-height: 32px;
-  --gap-x: 4px;
-  --gap-y: 4px;
+  /* Why multiple --columns tiers: a single value works for laptops, but
+   * 2K/4K monitors would leave each tile 250–378px wide — too sparse.
+   * The @media block at the bottom maps each breakpoint to a tier.
+   *
+   * Abandoned: a vw-based calc() (e.g. clamp(min, 100vw/11, max)). It
+   * has to know .folder-section's padding and border to be accurate,
+   * so any layout change silently breaks the column count. The grid
+   * distributes space itself. */
+  --columns-mobile: 4;
+  --columns:        10;
+  --columns-2k:     12;
+  --columns-4k:     14;
 
-  --bg: #f8f9fc;
-  --text: #333;
-  --text-hover: #f30;
+  --bp-mobile: 768px;
+  --bp-2k:     2560px;
+  --bp-4k:     3840px;
 
+  /* Why --tile-min: minmax(min, 1fr) needs a floor so columns don't
+   * shrink below a readable label width. */
+  --page-pad-x:  30px;
+  --tile-min:    120px;
+  --row-height:  32px;
+  --gap-x:       4px;
+  --gap-y:       4px;
+  --bg:          #f8f9fc;
+  --text:        #333;
+  --text-hover:  #f30;
   --card-border: #c9defb;
-  --card-bg: #fff;
-
-  /* Folder label background. One color across all nesting depths — the
-   * level is conveyed by the small numeric badge on the icon. */
-  --label-bg: #93c5fd;
+  --card-bg:     #fff;
+  --label-bg:    #93c5fd;
 }
 
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 html,
 body {
@@ -66,8 +51,6 @@ body {
     "PingFang SC", "Microsoft YaHei", sans-serif;
   color: var(--text);
 }
-
-/* ---------- generic ---------- */
 
 a,
 a:link,
@@ -92,8 +75,6 @@ h1 {
   margin-top: 35px;
 }
 
-/* ---------- top-level (Bookmarks bar / Other / Mobile) ---------- */
-
 .top-section {
   margin-top: 8px;
 }
@@ -106,11 +87,9 @@ h1 {
   margin: 0;
 }
 
-/* ---------- folder section ---------- */
-
 .folder-section {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(var(--tile-min), 1fr));
   gap: 0 var(--gap-x);
   margin-top: 20px;
   padding: var(--gap-y);
@@ -119,13 +98,10 @@ h1 {
   background: var(--card-bg);
 }
 
-/* ---------- shared tile ---------- */
-
 .tile {
   display: flex;
   align-items: center;
   gap: 6px;
-  width: var(--tile-width);
   height: var(--row-height);
   padding: 0 8px;
 
@@ -148,11 +124,6 @@ h1 {
   height: 16px;
 }
 
-/* ---------- field (non-clickable folder tile) ---------- */
-
-/* The label inside a field is the visible card. Its width adapts to the
- * text (60–100% of the tile). One styling for all nesting depths —
- * depth is conveyed by the numeric badge on the icon, not by color. */
 .tile.field > .tile-label {
   display: inline-block;
   flex: 0 0 auto;
@@ -168,15 +139,15 @@ h1 {
   font-size: 12px;
 }
 
-/* ---------- bookmark (clickable link tile) ---------- */
-
 .tile.bookmark:hover {
   color: var(--text-hover);
 }
-
-/* ---------- empty / loading ---------- */
 
 .empty {
   margin-top: 20px;
   color: #888;
 }
+
+@media (max-width: 768px)  { :root { --columns: var(--columns-mobile); } }
+@media (min-width: 2560px) { :root { --columns: var(--columns-2k); } }
+@media (min-width: 3840px) { :root { --columns: var(--columns-4k); } }
