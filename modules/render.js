@@ -7,12 +7,14 @@
 // differences are whether it is a clickable link (`.bookmark`) or a
 // non-clickable label (`.field`), and the visual chrome applied via CSS.
 //
-//   .tile.field    → <div>, no favicon, blue background, rounded
+//   .tile.field    → <div>, no favicon, sky-blue background, rounded
 //   .tile.bookmark → <a>,    with favicon, default link styling
 //
-// The folder-section is just a card wrapping a list of tiles; the field is
-// simply the first tile. Layout (columns + cross-row span) is entirely
-// CSS-driven so this file stays flat.
+// Folder sections hold a flat flex stream of tiles: the folder's own
+// label, then its URLs, and any subfolder's label + URLs (recursively,
+// one level deeper). No nested boxes — subfolder labels look the same
+// as their parent's label; depth is shown only by the numeric badge
+// on the icon.
 // ============================================================================
 
 /**
@@ -48,19 +50,23 @@ function renderTopSection(node) {
 }
 
 /**
- * A folder card. First child is the field (folder name), rest are URL
- * tiles. Subfolders deeper than one level are skipped — matches the
- * original extension and keeps each row scannable.
+ * One folder card. Walks children depth-first, source-order: the folder's
+ * own label first, then each URL, recursing one level deeper for any
+ * subfolder. Subfolder labels are emitted as ordinary field tiles — no
+ * nested boxes.
  */
 function renderFolderSection(folder) {
   const section = document.createElement("div");
   section.className = "folder-section";
 
-  section.appendChild(renderTile(folder, false)); // folder label
-
-  for (const child of folder.children || []) {
-    if (child.url) section.appendChild(renderTile(child, true));
-  }
+  const walk = (node, level) => {
+    section.appendChild(renderTile(node, false, level));
+    for (const child of node.children || []) {
+      if (child.url) section.appendChild(renderTile(child, true));
+      else if (child.children) walk(child, level + 1);
+    }
+  };
+  walk(folder, 0);
 
   return section;
 }
@@ -68,9 +74,11 @@ function renderFolderSection(folder) {
 /**
  * Build one tile. `clickable: true` → <a class="tile bookmark">,
  * `clickable: false` → <div class="tile field">. Same DOM shape, only the
- * tag and the icon differ — visual distinction is purely CSS.
+ * tag and the icon differ — visual distinction is purely CSS. `level`
+ * is threaded down to makeIcon() so a numeric badge can be drawn on
+ * folder icons at depth > 0.
  */
-function renderTile(node, clickable) {
+function renderTile(node, clickable, level = 0) {
   const tag = clickable ? "a" : "div";
   const variant = clickable ? "bookmark" : "field";
 
@@ -79,7 +87,7 @@ function renderTile(node, clickable) {
   el.title = node.title || "";
   if (clickable) el.href = node.url;
 
-  el.appendChild(makeIcon(node, clickable));
+  el.appendChild(makeIcon(node, clickable, level));
 
   const label = document.createElement("span");
   label.className = "tile-label";
@@ -91,13 +99,14 @@ function renderTile(node, clickable) {
 
 /**
  * Front-of-tile icon: <img> for bookmarks (Chrome's _favicon endpoint),
- * inline <svg> for folders.
+ * inline <svg> for folders. Nested folders (level > 0) get a small numeric
+ * badge on the top-right corner of the icon.
  *
  * Note: we use `chrome-extension://<id>/_favicon/?pageUrl=...&size=32`
  * rather than `chrome://favicon/<url>` — the latter is blocked by the
  * extension page's CSP in MV3. Requires the `favicon` permission.
  */
-function makeIcon(node, clickable) {
+function makeIcon(node, clickable, level = 0) {
   if (clickable) {
     const img = document.createElement("img");
     img.src =
@@ -106,13 +115,11 @@ function makeIcon(node, clickable) {
     img.alt = "";
     img.loading = "lazy";
     // Fall back to a generic link glyph when the site has no favicon.
+    // { once: true } guarantees we only retry once.
     img.addEventListener(
       "error",
       () => {
-        if (!img.dataset.fallback) {
-          img.dataset.fallback = "1";
-          img.src = FALLBACK_ICON;
-        }
+        img.src = FALLBACK_ICON;
       },
       { once: true }
     );
@@ -129,6 +136,28 @@ function makeIcon(node, clickable) {
   path.setAttribute("fill", "currentColor");
   path.setAttribute("d", "M1.5 3.5h4.2l1 1.2h7.8v7.8h-13z");
   svg.appendChild(path);
+
+  if (level > 0) {
+    // White circle in the top-right corner, sized so the digit occupies
+    // ~60% of the icon height and stays readable at a glance.
+    const circle = document.createElementNS(SVG, "circle");
+    circle.setAttribute("cx", "11");
+    circle.setAttribute("cy", "5");
+    circle.setAttribute("r", "4.8");
+    circle.setAttribute("fill", "#fff");
+    svg.appendChild(circle);
+
+    const text = document.createElementNS(SVG, "text");
+    text.setAttribute("x", "11");
+    text.setAttribute("y", "7.2");
+    text.setAttribute("text-anchor", "middle");
+    text.setAttribute("font-size", "8");
+    text.setAttribute("font-weight", "700");
+    text.setAttribute("fill", "currentColor");
+    text.textContent = String(level);
+    svg.appendChild(text);
+  }
+
   return svg;
 }
 

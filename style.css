@@ -1,23 +1,14 @@
 /* ============================================================================
  * Bookmark New Tab — stylesheet
  *
- * Tile model
- * ----------
- * Every bookmark and folder label is a `.tile`. The base class carries the
- * shared box (width, height, padding, overflow handling). Two modifiers:
- *
-   .tile.field    → non-clickable folder label (blue, rounded)
-   .tile.bookmark → <a> link to a bookmark (favicon + text)
- *
- * Layout
- * ------
- * `.folder-section` is a CSS grid with `repeat(auto-fill, 148px)` columns.
- * The field is the first tile and uses `grid-row: 1 / -1` so it spans every
- * row. Bookmarks then auto-flow into the remaining columns, and row 2
- * bookmarks line up with row 1 (because column 1 is held by the spanning
- * field).
- *
- * Sizing tokens live at :root so a single change retunes the whole grid.
+ * Layout model
+ * ------------
+ * Each top-level folder is a `.folder-section`: a bordered card wrapping
+ * a flex-wrap stream of tiles. Tiles are either a folder label
+ * (`.tile.field`) or a bookmark link (`.tile.bookmark`); a folder's
+ * children may include both, and any subfolder is flattened into the
+ * same stream. No nested boxes — subfolder labels appear inline, with
+ * their nesting depth shown by a small numeric badge on the icon.
  * ========================================================================== */
 
 :root {
@@ -33,8 +24,9 @@
   --card-border: #c9defb;
   --card-bg: #fff;
 
-  --label-bg: #80bef7;
-  --label-fg: #fff;
+  /* Folder label background. One color across all nesting depths — the
+   * level is conveyed by the small numeric badge on the icon. */
+  --label-bg: #93c5fd;
 }
 
 * {
@@ -97,16 +89,14 @@ h1 {
   margin: 0;
 }
 
-/* ---------- folder section card ---------- */
+/* ---------- folder section ---------- */
 
 .folder-section {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, var(--tile-width));
-  column-gap: var(--gap-x);
-  row-gap: 0;
-
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--gap-x);
   margin-top: 20px;
-  padding: var(--gap-y) 0;
+  padding: var(--gap-y);
   border: 2px solid var(--card-border);
   border-radius: 6px;
   background: var(--card-bg);
@@ -143,21 +133,9 @@ h1 {
 
 /* ---------- field (non-clickable folder tile) ---------- */
 
-.tile.field {
-  /* Hold column 1 and span every row so bookmark tiles in row 2 line up
-   * with row 1. The grid-template-columns above guarantees column 1 is
-   * always 148px wide regardless of how many columns auto-fill.
-   *
-   The blue color lives on the inner `.tile-label` (see below) so the
-   * background area can be capped to the content length instead of
-   * always filling the whole 148px. */
-  grid-column: 1;
-  grid-row: 1 / -1;
-  align-self: start;
-}
-
-/* The label inside a field becomes the visible blue card. Its width
- * adapts to the text (capped at 60–100% of the tile). */
+/* The label inside a field is the visible card. Its width adapts to the
+ * text (60–100% of the tile). One styling for all nesting depths —
+ * depth is conveyed by the numeric badge on the icon, not by color. */
 .tile.field > .tile-label {
   display: inline-block;
   flex: 0 0 auto;
@@ -166,7 +144,8 @@ h1 {
   box-sizing: border-box;
 
   background: var(--label-bg);
-  color: var(--label-fg);
+  color: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.15);
   border-radius: 4px;
   padding: 0 8px;
   font-size: 12px;
