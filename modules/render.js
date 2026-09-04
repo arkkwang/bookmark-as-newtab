@@ -77,6 +77,7 @@ function renderTile(node, clickable) {
   const el = document.createElement(tag);
   el.className = `tile ${variant}`;
   el.title = node.title || "";
+  if (clickable) el.href = node.url;
 
   el.appendChild(makeIcon(node, clickable));
 
