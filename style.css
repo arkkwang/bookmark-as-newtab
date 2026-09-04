@@ -1,30 +1,13 @@
 /* Bookmark New Tab — stylesheet */
 
 :root {
-  /* Why multiple --columns tiers: a single value works for laptops, but
-   * 2K/4K monitors would leave each tile 250–378px wide — too sparse.
-   * The @media block at the bottom maps each breakpoint to a tier.
-   *
-   * Abandoned: a vw-based calc() (e.g. clamp(min, 100vw/11, max)). It
-   * has to know .folder-section's padding and border to be accurate,
-   * so any layout change silently breaks the column count. The grid
-   * distributes space itself. */
-  --columns-mobile: 4;
-  --columns:        10;
-  --columns-2k:     12;
-  --columns-4k:     14;
+  --columns-min: 1;
+  --columns-max: 14;
+  --col-min: 150px;
 
-  --bp-mobile: 768px;
-  --bp-2k:     2560px;
-  --bp-4k:     3840px;
-
-  /* Why --tile-min: minmax(min, 1fr) needs a floor so columns don't
-   * shrink below a readable label width. */
   --page-pad-x:  30px;
-  --tile-min:    120px;
   --row-height:  32px;
-  --gap-x:       4px;
-  --gap-y:       4px;
+  --gap:         4px;
   --bg:          #f8f9fc;
   --text:        #333;
   --text-hover:  #f30;
@@ -88,11 +71,23 @@ h1 {
 }
 
 .folder-section {
+  /* --columns is the count of tracks; capped to [--columns-min,
+   * --columns-max]. The formula divides (cqi + gap) by (col-min + gap)
+   * because N tracks need N×col-min + (N−1)×gap of space — without
+   * the +gap terms, the grid overflows by N−1 gaps. cqi is the
+   * container's content width, so .folder-section's own padding
+   * and border are already excluded. */
+  container-type: inline-size;
+  --columns: clamp(
+    var(--columns-min),
+    round(down, calc((100cqi + var(--gap)) / (var(--col-min) + var(--gap))), 1),
+    var(--columns-max)
+  );
   display: grid;
-  grid-template-columns: repeat(var(--columns), minmax(var(--tile-min), 1fr));
-  gap: 0 var(--gap-x);
+  grid-template-columns: repeat(var(--columns), minmax(var(--col-min), 1fr));
+  gap: 0 var(--gap);
   margin-top: 20px;
-  padding: var(--gap-y);
+  padding: var(--gap);
   border: 2px solid var(--card-border);
   border-radius: 6px;
   background: var(--card-bg);
@@ -147,7 +142,3 @@ h1 {
   margin-top: 20px;
   color: #888;
 }
-
-@media (max-width: 768px)  { :root { --columns: var(--columns-mobile); } }
-@media (min-width: 2560px) { :root { --columns: var(--columns-2k); } }
-@media (min-width: 3840px) { :root { --columns: var(--columns-4k); } }
