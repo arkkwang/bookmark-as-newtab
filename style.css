@@ -12,7 +12,24 @@
  * ========================================================================== */
 
 :root {
-  --tile-width: 120px;
+  /* Tile width is derived from the layout, not hardcoded:
+   *   (vw − 2 * --page-pad-x) → usable width inside page padding
+   *   − (--tiles-per-row − 1) * --gap-x  → space taken by inter-tile gaps
+   *   / --tiles-per-row       → per-tile width
+   * Bound by --tile-min / --tile-max at extreme viewports. */
+  --page-pad-x: 30px;
+  --tile-min: 120px;
+  --tile-max: 320px;
+  --tiles-per-row: 10;
+  --tile-width: clamp(
+    var(--tile-min),
+    calc(
+      (100vw - 2 * var(--page-pad-x)
+        - (var(--tiles-per-row) - 1) * var(--gap-x))
+      / var(--tiles-per-row)
+    ),
+    var(--tile-max)
+  );
   --row-height: 32px;
   --gap-x: 4px;
   --gap-y: 4px;
@@ -41,7 +58,7 @@ body {
 
 html {
   background: var(--bg);
-  padding: 0 30px 30px;
+  padding: 0 var(--page-pad-x) var(--page-pad-x);
 }
 
 body {
