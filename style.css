@@ -1,0 +1,186 @@
+/* ============================================================================
+ * Bookmark New Tab — stylesheet
+ *
+ * Tile model
+ * ----------
+ * Every bookmark and folder label is a `.tile`. The base class carries the
+ * shared box (width, height, padding, overflow handling). Two modifiers:
+ *
+   .tile.field    → non-clickable folder label (blue, rounded)
+   .tile.bookmark → <a> link to a bookmark (favicon + text)
+ *
+ * Layout
+ * ------
+ * `.folder-section` is a CSS grid with `repeat(auto-fill, 148px)` columns.
+ * The field is the first tile and uses `grid-row: 1 / -1` so it spans every
+ * row. Bookmarks then auto-flow into the remaining columns, and row 2
+ * bookmarks line up with row 1 (because column 1 is held by the spanning
+ * field).
+ *
+ * Sizing tokens live at :root so a single change retunes the whole grid.
+ * ========================================================================== */
+
+:root {
+  --tile-width: 148px;
+  --row-height: 32px;
+  --gap-x: 4px;
+  --gap-y: 4px;
+
+  --bg: #f8f9fc;
+  --text: #333;
+  --text-hover: #f30;
+
+  --card-border: #c9defb;
+  --card-bg: #fff;
+
+  --label-bg: #80bef7;
+  --label-fg: #fff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background: var(--bg);
+  padding: 0 30px 30px;
+}
+
+body {
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue",
+    "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--text);
+}
+
+/* ---------- generic ---------- */
+
+a,
+a:link,
+a:visited {
+  color: var(--text);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--text-hover);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+
+h1 {
+  font-size: 20px;
+  font-weight: 500;
+  margin-top: 35px;
+}
+
+/* ---------- top-level (Bookmarks bar / Other / Mobile) ---------- */
+
+.top-section {
+  margin-top: 8px;
+}
+
+.top-section > header {
+  margin: 10px 0;
+}
+
+.top-section > header h1 {
+  margin: 0;
+}
+
+/* ---------- folder section card ---------- */
+
+.folder-section {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--tile-width));
+  column-gap: var(--gap-x);
+  row-gap: 0;
+
+  margin-top: 20px;
+  padding: var(--gap-y) 0;
+  border: 2px solid var(--card-border);
+  border-radius: 6px;
+  background: var(--card-bg);
+}
+
+/* ---------- shared tile ---------- */
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: var(--tile-width);
+  height: var(--row-height);
+  padding: 0 8px;
+
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.tile .tile-label {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile img,
+.tile svg {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- field (non-clickable folder tile) ---------- */
+
+.tile.field {
+  /* Hold column 1 and span every row so bookmark tiles in row 2 line up
+   * with row 1. The grid-template-columns above guarantees column 1 is
+   * always 148px wide regardless of how many columns auto-fill.
+   *
+   The blue color lives on the inner `.tile-label` (see below) so the
+   * background area can be capped to the content length instead of
+   * always filling the whole 148px. */
+  grid-column: 1;
+  grid-row: 1 / -1;
+  align-self: start;
+}
+
+/* The label inside a field becomes the visible blue card. Its width
+ * adapts to the text (capped at 60–100% of the tile). */
+.tile.field > .tile-label {
+  display: inline-block;
+  flex: 0 0 auto;
+  min-width: 60%;
+  max-width: 100%;
+  box-sizing: border-box;
+
+  background: var(--label-bg);
+  color: var(--label-fg);
+  border-radius: 4px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+/* ---------- bookmark (clickable link tile) ---------- */
+
+.tile.bookmark:hover {
+  color: var(--text-hover);
+}
+
+/* ---------- empty / loading ---------- */
+
+.empty {
+  margin-top: 20px;
+  color: #888;
+}
