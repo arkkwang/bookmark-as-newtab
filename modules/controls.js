@@ -23,10 +23,10 @@ let persistTimer = null;
 let resizeRafId = 0;
 
 export function setupControls() {
+  // The .controls shell is static markup in newtab.html — always present.
   const slider = document.querySelector(".controls .slider");
   const valueEl = document.querySelector(".controls .slider-value");
   const resetBtn = document.querySelector(".controls .reset-btn");
-  if (!slider || !valueEl || !resetBtn) return { applyStored: () => {} };
 
   applyBoundsFromCSS(slider);
 

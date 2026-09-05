@@ -37,7 +37,7 @@ Reload after editing any file: hit the refresh icon on the extension card.
 
 ```
 bookmark-newtab/
-├── manifest.json          MV3 manifest, permissions: bookmarks + favicon + storage
+├── manifest.json          MV3 manifest, permissions: bookmarks + favicon + storage + tabs
 ├── newtab.html            minimal shell (top-right column slider)
 ├── style.css              all styles (config + palette variables at :root)
 ├── main.js                entry: reads tree, mounts, wires clicks + controls
@@ -57,59 +57,34 @@ value to `chrome.storage.local`.
 
 ## CSS variables
 
-All tunable dimensions live at the top of `style.css`:
-
-```css
-:root {
-  /* Column-count config — also read by modules/controls.js */
-  --columns-min:   1;
-  --columns-max:   14;
-  --columns-step:  1;
-  --col-min:       140px;
-  --gap:           4px;
-
-  --page-pad-x:  30px;
-  --row-height:  32px;
-  --bg:          #f8f9fc;
-  --text:        #333;
-  --text-hover:  #f30;
-  --card-border: #c9defb;
-  --card-bg:     #fff;
-  --label-bg:    #93c5fd;
-}
-```
-
-Change once, retune the whole grid.
+All tunable dimensions live at the top of `style.css` in `:root` (column-count
+config, palette, spacing). Change there once — the grid, the slider range and
+its thumb all read the same variables.
 
 ## Column slider
 
 Top-right of the page: drag the slider to set a fixed column count (persisted
 across restarts under `manualColumnCount` in `chrome.storage.local`); the
-reset button returns to the automatic column formula. Design and rationale:
-`docs/decisions/2026-09-06-column-count-slider.md`.
+reset button returns to the automatic column formula. Mechanism and rationale:
+`modules/controls.js` header, `docs/decisions/2026-09-06-column-count-slider.md`.
 
 ## Special URL handling
 
 Plain `http://` / `https://` links use native `<a>` behavior (middle-click,
-Ctrl-click, right-click menu, drag-to-desktop, etc.).
-
-- `chrome://settings`, `chrome://extensions`, etc. — routed through
-  `chrome.tabs.update` because Chrome blocks direct navigation.
-- `chrome-extension://<other-id>/...` — routed through
-  `chrome.tabs.create` + closing the current New Tab, because
-  `tabs.update` still carries the current extension's origin and gets
-  rejected. See `modules/links.js`.
-
-Ctrl/Cmd + click on any link keeps the default browser behavior.
+Ctrl-click, right-click menu, drag-to-desktop, etc.), left untouched.
+`chrome://...` and third-party `chrome-extension://...` bookmarks would be
+blocked by Chrome from an extension page, so left-clicks on them are routed
+through the `chrome.tabs` API instead. Ctrl/Cmd + click keeps the default
+browser behavior. Why each URL class takes its path:
+`modules/links.js` header, `docs/decisions/2026-09-04-special-url-navigation.md`.
 
 ## Single home tab per window
 
 Opening a new tab, pressing the Home key, or restoring a session can stack up
 multiple copies of this page in one window. On every load the page closes the
 older home tabs in its own window, so at most one stays open per window
-(other windows are left alone). Pure page-side `chrome.tabs` calls — no
-background worker, no new permissions. Design and rationale:
-`docs/decisions/2026-09-06-single-home-tab.md`.
+(other windows are left alone). Mechanism and rationale:
+`modules/home-dedupe.js` header, `docs/decisions/2026-09-06-single-home-tab.md`.
 
 ## Permissions
 
