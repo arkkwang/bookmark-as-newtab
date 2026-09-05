@@ -3,7 +3,7 @@
 :root {
   --columns-min: 1;
   --columns-max: 14;
-  --col-min: 150px;
+  --col-min: 140px;
 
   --page-pad-x:  30px;
   --row-height:  32px;
@@ -71,20 +71,23 @@ h1 {
 }
 
 .folder-section {
-  /* --columns is the count of tracks; capped to [--columns-min,
-   * --columns-max]. The formula divides (cqi + gap) by (col-min + gap)
-   * because N tracks need N×col-min + (N−1)×gap of space — without
-   * the +gap terms, the grid overflows by N−1 gaps. cqi is the
-   * container's content width, so .folder-section's own padding
-   * and border are already excluded. */
   container-type: inline-size;
+  /* 
+  推导：
+  实际内容宽度 = 100cqi - 2 * var(--gap)
+  代入分子：(内容宽度 + gap) = 100cqi - 2 * gap + gap = (100cqi - var(--gap))
+  每列宽度 = var(--col-min) + var(--gap)
+  故实际列数 = (100cqi - var(--gap)) / (var(--col-min) + var(--gap))
+  */
   --columns: clamp(
-    var(--columns-min),
-    round(down, calc((100cqi + var(--gap)) / (var(--col-min) + var(--gap))), 1),
+    var(--columns-min), 
+    round(down, calc((100cqi - var(--gap)) / (var(--col-min) + var(--gap))), 1), 
     var(--columns-max)
   );
+
   display: grid;
-  grid-template-columns: repeat(var(--columns), minmax(var(--col-min), 1fr));
+  grid-template-columns: repeat(var(--columns), 1fr);
+  /* grid-template-columns: repeat(var(--columns), minmax(var(--col-min), 1fr)); */
   gap: 0 var(--gap);
   margin-top: 20px;
   padding: var(--gap);
