@@ -44,7 +44,8 @@ bookmark-newtab/
 ├── modules/
 │   ├── render.js          pure rendering, no events
 │   ├── links.js           click interception for special URLs
-│   └── controls.js        column slider: mode, thumb sync, persistence
+│   ├── controls.js        column slider: mode, thumb sync, persistence
+│   └── home-dedupe.js     keep at most one home tab per window
 └── icons/                 16/48/128 png
 ```
 
@@ -101,12 +102,24 @@ Ctrl-click, right-click menu, drag-to-desktop, etc.).
 
 Ctrl/Cmd + click on any link keeps the default browser behavior.
 
+## Single home tab per window
+
+Opening a new tab, pressing the Home key, or restoring a session can stack up
+multiple copies of this page in one window. On every load the page closes the
+older home tabs in its own window, so at most one stays open per window
+(other windows are left alone). Pure page-side `chrome.tabs` calls — no
+background worker, no new permissions. Design and rationale:
+`docs/decisions/2026-09-06-single-home-tab.md`.
+
 ## Permissions
 
 - `bookmarks` — read the bookmark tree
 - `favicon` — render favicons via the `chrome-extension://<id>/_favicon/` endpoint
 - `storage` — persist the manual column count
+- `tabs` — see tab URLs so home-dedupe can tell which tabs show this page
+  (without it `chrome.tabs.query()` reports every url as `undefined`, even
+  our own pages)
 
-No `tabs` permission is needed for the special-URL workaround; basic
+The special-URL workaround itself needs no `tabs` permission; basic
 `tabs.update` / `tabs.create` / `tabs.getCurrent` / `tabs.remove` work
 without it.

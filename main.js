@@ -18,10 +18,15 @@
 import { render } from "./modules/render.js";
 import { setupLinkInterceptor } from "./modules/links.js";
 import { setupControls } from "./modules/controls.js";
+import { dedupeHomeTabs } from "./modules/home-dedupe.js";
 
 async function init() {
   const root = document.getElementById("app");
   if (!root) return;
+
+  // Keep at most one home tab per window. Independent of the bookmark DOM —
+  // fire and forget so render() is not delayed. See modules/home-dedupe.js.
+  dedupeHomeTabs().catch((err) => console.error("dedupeHomeTabs failed:", err));
 
   const { applyStored } = setupControls();
 
