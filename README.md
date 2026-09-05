@@ -37,18 +37,22 @@ Reload after editing any file: hit the refresh icon on the extension card.
 
 ```
 bookmark-newtab/
-├── manifest.json          MV3 manifest, permissions: bookmarks + favicon
-├── newtab.html            minimal shell
-├── style.css              all styles (CSS variables at :root)
-├── main.js                entry: reads tree, mounts, wires clicks
+├── manifest.json          MV3 manifest, permissions: bookmarks + favicon + storage
+├── newtab.html            minimal shell (top-right column slider)
+├── style.css              all styles (config + palette variables at :root)
+├── main.js                entry: reads tree, mounts, wires clicks + controls
 ├── modules/
 │   ├── render.js          pure rendering, no events
-│   └── links.js           click interception for special URLs
+│   ├── links.js           click interception for special URLs
+│   └── controls.js        column slider: mode, thumb sync, persistence
 └── icons/                 16/48/128 png
 ```
 
-Each module has a header comment explaining its scope. `render.js` does not
-touch events; `links.js` does not touch the DOM beyond reading `event.target`.
+Each module has a header comment explaining its scope. `render.js` only
+touches events for its per-icon favicon fallback; `links.js` does not touch
+the DOM beyond reading `event.target`; `controls.js` reads the column config
+from CSS, mirrors the mode through `--user-columns`, and persists the manual
+value to `chrome.storage.local`.
 
 ## CSS variables
 
@@ -56,20 +60,32 @@ All tunable dimensions live at the top of `style.css`:
 
 ```css
 :root {
-  --tile-width:  148px;
+  /* Column-count config — also read by modules/controls.js */
+  --columns-min:   1;
+  --columns-max:   14;
+  --columns-step:  1;
+  --col-min:       140px;
+  --gap:           4px;
+
+  --page-pad-x:  30px;
   --row-height:  32px;
-  --gap-y:        4px;
-  --card-border:  #c9defb;
-  --card-bg:      #fff;
-  --label-bg:     #80bef7;
-  --label-fg:     #fff;
-  --bg:           #f8f9fc;
-  --text:         #333;
-  --text-hover:   #f30;
+  --bg:          #f8f9fc;
+  --text:        #333;
+  --text-hover:  #f30;
+  --card-border: #c9defb;
+  --card-bg:     #fff;
+  --label-bg:    #93c5fd;
 }
 ```
 
 Change once, retune the whole grid.
+
+## Column slider
+
+Top-right of the page: drag the slider to set a fixed column count (persisted
+across restarts under `manualColumnCount` in `chrome.storage.local`); the
+reset button returns to the automatic column formula. Design and rationale:
+`docs/decisions/2026-09-06-column-count-slider.md`.
 
 ## Special URL handling
 
@@ -88,7 +104,8 @@ Ctrl/Cmd + click on any link keeps the default browser behavior.
 ## Permissions
 
 - `bookmarks` — read the bookmark tree
-- `favicon` — render `chrome://favicon/<url>` for each tile
+- `favicon` — render favicons via the `chrome-extension://<id>/_favicon/` endpoint
+- `storage` — persist the manual column count
 
 No `tabs` permission is needed for the special-URL workaround; basic
 `tabs.update` / `tabs.create` / `tabs.getCurrent` / `tabs.remove` work

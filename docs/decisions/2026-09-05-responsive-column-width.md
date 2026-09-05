@@ -4,6 +4,8 @@
 **状态**：已实施，但**过度复杂，需要后续简化**
 **影响范围**：`style.css` 的 `.folder-section` 网格布局
 
+**后续更新（2026-09-06）**：本文是历史快照，现码形态已漂移——`--columns` 改名 `--columns-auto`，新增 `--columns: var(--user-columns, var(--columns-auto))` 供列数滑动条覆盖（见 `2026-09-06-column-count-slider.md`），`--col-min` 改为 140px，`minmax()` 已移除。现码以 `style.css` `:root` 为准。
+
 ---
 
 ## 背景

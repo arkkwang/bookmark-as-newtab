@@ -12,15 +12,18 @@
 //
 // `chrome://` URLs and third-party `chrome-extension://` URLs are blocked by
 // Chrome when launched from an extension page, so we route them through the
-// chrome.tabs API instead. See docs/特殊URL导航修复方案.md for the full story.
+// chrome.tabs API instead. See docs/decisions/2026-09-04-special-url-navigation.md.
 // ============================================================================
 
 import { render } from "./modules/render.js";
 import { setupLinkInterceptor } from "./modules/links.js";
+import { setupControls } from "./modules/controls.js";
 
 async function init() {
   const root = document.getElementById("app");
   if (!root) return;
+
+  const { applyStored } = setupControls();
 
   let tree;
   try {
@@ -38,6 +41,8 @@ async function init() {
   // The root node has exactly one child: the bookmarks root container.
   const topLevel = tree[0]?.children ?? [];
   render(root, topLevel);
+  // After render() — the thumb positions against the laid-out grid.
+  applyStored().catch((err) => console.error("applyStored failed:", err));
 
   setupLinkInterceptor(root);
 }

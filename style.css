@@ -1,19 +1,27 @@
 /* Bookmark New Tab — stylesheet */
 
 :root {
-  --columns-min: 1;
-  --columns-max: 14;
-  --col-min: 140px;
+  /* Column config — shared by the grid auto formula and modules/controls.js. */
+  --columns-min:   1;
+  --columns-max:   16;
+  --columns-step:  1;
+  --col-min:       140px;
+  --gap:           4px;
 
   --page-pad-x:  30px;
   --row-height:  32px;
-  --gap:         4px;
   --bg:          #f8f9fc;
   --text:        #333;
   --text-hover:  #f30;
   --card-border: #c9defb;
   --card-bg:     #fff;
   --label-bg:    #93c5fd;
+
+  /* Slider palette — slate family: fill, hover, empty track, focus halo. */
+  --ctrl-fill:    #94a3b8;
+  --ctrl-hover:   #64748b;
+  --ctrl-empty:   #e5e7eb;
+  --ctrl-halo:    rgba(148, 163, 184, 0.2);
 }
 
 * { box-sizing: border-box; }
@@ -58,6 +66,104 @@ h1 {
   margin-top: 35px;
 }
 
+/* ===========================================================================
+   Controls — top-right column slider
+   =========================================================================== */
+
+.controls {
+  position: fixed;
+  top: 10px;
+  right: var(--page-pad-x);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 100;
+}
+
+.slider {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 160px;
+  height: 4px;
+  margin: 0;
+  padding: 0;
+  background: linear-gradient(
+    to right,
+    var(--ctrl-fill)  0,
+    var(--ctrl-fill)  var(--value, 50%),
+    var(--ctrl-empty) var(--value, 50%),
+    var(--ctrl-empty) 100%
+  );
+  border: none;
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ctrl-fill);
+  border: none;
+  cursor: inherit;
+  box-shadow: 0 0 0 4px var(--ctrl-halo);
+}
+
+.slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ctrl-fill);
+  border: none;
+  cursor: inherit;
+  box-shadow: 0 0 0 4px var(--ctrl-halo);
+}
+
+.slider:focus-visible {
+  outline: 2px solid var(--ctrl-fill);
+  outline-offset: 6px;
+}
+
+.slider-value {
+  min-width: 2em;
+  font-size: 13px;
+  color: var(--text);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.reset-btn {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 4px;
+  margin: 0;
+  cursor: pointer;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.reset-btn:hover {
+  border-color: var(--card-border);
+  color: var(--ctrl-hover);
+}
+
+.reset-btn:focus-visible {
+  outline: 2px solid var(--ctrl-fill);
+  outline-offset: 2px;
+}
+
+/* ===========================================================================
+   Bookmark tree
+   =========================================================================== */
+
 .top-section {
   margin-top: 8px;
 }
@@ -72,22 +178,25 @@ h1 {
 
 .folder-section {
   container-type: inline-size;
-  /* 
+  /*
   推导：
   实际内容宽度 = 100cqi - 2 * var(--gap)
   代入分子：(内容宽度 + gap) = 100cqi - 2 * gap + gap = (100cqi - var(--gap))
   每列宽度 = var(--col-min) + var(--gap)
   故实际列数 = (100cqi - var(--gap)) / (var(--col-min) + var(--gap))
+
+  --columns-min / --columns-max / --col-min / --gap are defined in
+  :root above; this rule consumes them via var().
   */
-  --columns: clamp(
-    var(--columns-min), 
-    round(down, calc((100cqi - var(--gap)) / (var(--col-min) + var(--gap))), 1), 
+  --columns-auto: clamp(
+    var(--columns-min),
+    round(down, calc((100cqi - var(--gap)) / (var(--col-min) + var(--gap))), 1),
     var(--columns-max)
   );
+  --columns: var(--user-columns, var(--columns-auto));
 
   display: grid;
   grid-template-columns: repeat(var(--columns), 1fr);
-  /* grid-template-columns: repeat(var(--columns), minmax(var(--col-min), 1fr)); */
   gap: 0 var(--gap);
   margin-top: 20px;
   padding: var(--gap);
