@@ -17,11 +17,15 @@
   --card-bg:     #fff;
   --label-bg:    #93c5fd;
 
-  /* Slider palette — slate family: fill, hover, empty track, focus halo. */
-  --ctrl-fill:    #94a3b8;
-  --ctrl-hover:   #64748b;
-  --ctrl-empty:   #e5e7eb;
-  --ctrl-halo:    rgba(148, 163, 184, 0.2);
+  /* Slider palette — muted slate scale. The track is one flat pale tone:
+     position lives in the thumb dot, so no colored value fill. The
+     --ctrl-hover/--ctrl-active steps darken the dot & number on
+     interaction — quiet at rest, responsive on intent. */
+  --ctrl-track:   #e5e7eb;
+  --ctrl-thumb:   #cbd5e1;
+  --ctrl-hover:   #94a3b8;
+  --ctrl-active:  #64748b;
+  --ctrl-halo:    rgba(148, 163, 184, 0.18);
 }
 
 * { box-sizing: border-box; }
@@ -76,24 +80,19 @@ h1 {
   right: var(--page-pad-x);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   z-index: 100;
 }
 
 .slider {
   appearance: none;
   -webkit-appearance: none;
-  width: 160px;
-  height: 4px;
+  width: 120px;
+  height: 3px;
   margin: 0;
   padding: 0;
-  background: linear-gradient(
-    to right,
-    var(--ctrl-fill)  0,
-    var(--ctrl-fill)  var(--value, 50%),
-    var(--ctrl-empty) var(--value, 50%),
-    var(--ctrl-empty) 100%
-  );
+  /* Flat pale track — no value fill; the thumb dot is the position cue. */
+  background: var(--ctrl-track);
   border: none;
   border-radius: 2px;
   outline: none;
@@ -103,60 +102,78 @@ h1 {
 .slider::-webkit-slider-thumb {
   appearance: none;
   -webkit-appearance: none;
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: var(--ctrl-fill);
+  background: var(--ctrl-thumb);
   border: none;
   cursor: inherit;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.slider:hover::-webkit-slider-thumb {
+  background: var(--ctrl-hover);
+  box-shadow: 0 0 0 4px var(--ctrl-halo);
+}
+
+.slider:active::-webkit-slider-thumb {
+  background: var(--ctrl-active);
   box-shadow: 0 0 0 4px var(--ctrl-halo);
 }
 
 .slider::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: var(--ctrl-fill);
+  background: var(--ctrl-thumb);
   border: none;
   cursor: inherit;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.slider:hover::-moz-range-thumb {
+  background: var(--ctrl-hover);
+  box-shadow: 0 0 0 4px var(--ctrl-halo);
+}
+
+.slider:active::-moz-range-thumb {
+  background: var(--ctrl-active);
   box-shadow: 0 0 0 4px var(--ctrl-halo);
 }
 
 .slider:focus-visible {
-  outline: 2px solid var(--ctrl-fill);
+  outline: 2px solid var(--ctrl-hover);
   outline-offset: 6px;
 }
 
+/* The value slot is a quiet text-like button: it always shows a number
+   (the auto-computed count, or the manual choice) and IS the reset
+   control — clicking it leaves manual and returns to auto. No chrome —
+   the digit is the data; color deepens on hover to hint it is clickable. */
 .slider-value {
-  min-width: 2em;
-  font-size: 13px;
-  color: var(--text);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.reset-btn {
   appearance: none;
   background: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  padding: 4px;
+  border: none;
+  padding: 4px 6px;
   margin: 0;
-  cursor: pointer;
-  color: var(--text);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 0;
-}
-
-.reset-btn:hover {
-  border-color: var(--card-border);
+  min-width: 2em;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
   color: var(--ctrl-hover);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
 }
 
-.reset-btn:focus-visible {
-  outline: 2px solid var(--ctrl-fill);
+/* Hover = pure text affordance: the digit deepens to the page text color.
+   No background, no border — never reads as a boxed control. */
+.slider-value:hover {
+  color: var(--text);
+}
+
+.slider-value:focus-visible {
+  outline: 2px solid var(--ctrl-hover);
   outline-offset: 2px;
 }
 

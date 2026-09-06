@@ -9,6 +9,13 @@
 // manual mode. Everything else is derived from DOM / grid / storage — never
 // mirrored in module variables.
 //
+// Quiet-control model (see docs/decisions/2026-09-06-quiet-column-controls.md):
+// no reset button, no "自动" badge. The value slot always shows a number and
+// IS the reset control — dragging the slider goes manual (number = the chosen
+// count), clicking the number goes back to auto (number = the count the grid
+// computes right now, thumb jumps to match). The track carries no fill; the
+// thumb dot alone shows position.
+//
 // setupControls() is synchronous and returns applyStored(), which main.js
 // calls AFTER render() — the thumb is positioned against the rendered grid.
 // ============================================================================
@@ -26,7 +33,6 @@ export function setupControls() {
   // The .controls shell is static markup in newtab.html — always present.
   const slider = document.querySelector(".controls .slider");
   const valueEl = document.querySelector(".controls .slider-value");
-  const resetBtn = document.querySelector(".controls .reset-btn");
 
   applyBoundsFromCSS(slider);
 
@@ -43,9 +49,11 @@ export function setupControls() {
     persistNow(n);
   });
 
-  // Single discrete action — no debounce needed.
-  resetBtn.addEventListener("click", () => {
-    setAuto(slider, valueEl);
+  // Single discrete action — no debounce needed. Clicking the number is the
+  // one "back to auto" gesture (it replaced the reset button). In auto it
+  // just re-syncs to the current layout — a harmless no-op.
+  valueEl.addEventListener("click", () => {
+    applyAuto(slider, valueEl);
     persistNow(null);
   });
 
@@ -54,14 +62,14 @@ export function setupControls() {
     cancelAnimationFrame(resizeRafId);
     resizeRafId = requestAnimationFrame(() => {
       // Mode may have flipped between the event and the frame.
-      if (!isManual()) syncThumbToAuto(slider);
+      if (!isManual()) syncAutoUI(slider, valueEl);
     });
   });
 
   return {
     applyStored: async () => {
       const n = clamp(slider, await readStored());
-      if (n == null) setAuto(slider, valueEl);
+      if (n == null) applyAuto(slider, valueEl);
       else setManual(slider, valueEl, n);
     },
   };
@@ -80,27 +88,36 @@ function setManual(slider, valueEl, n) {
   syncThumb(slider, n);
 }
 
-function setAuto(slider, valueEl) {
+function applyAuto(slider, valueEl) {
   document.documentElement.style.removeProperty("--user-columns");
-  valueEl.textContent = "自动";
-  syncThumbToAuto(slider);
+  syncAutoUI(slider, valueEl);
 }
 
-function syncThumb(slider, n) {
-  slider.value = String(n);
-  slider.style.setProperty("--value", `${pctOf(slider, n)}%`);
+// Refresh the auto reading: the value slot always shows a number, so in auto
+// mode it displays the live auto-computed count — same source as the thumb.
+function syncAutoUI(slider, valueEl) {
+  const n = autoColumns();
+  if (n == null) return;
+  valueEl.textContent = String(n);
+  syncThumb(slider, n);
 }
 
 // Read the resolved layout, not the --columns-auto custom property:
 // custom properties keep clamp()/calc()/cqi unresolved at computed-value
 // time, so their "value" is still an expression (the v1 failure this fixes).
-function syncThumbToAuto(slider) {
+function autoColumns() {
   // All .folder-section share the page width — the first is representative.
   const folder = document.querySelector(".folder-section");
-  if (!folder) return;
+  if (!folder) return null;
   const tracks = getComputedStyle(folder).gridTemplateColumns;
   const n = tracks === "none" ? 0 : tracks.trim().split(/\s+/).length;
-  if (n > 0) syncThumb(slider, n);
+  return n > 0 ? n : null;
+}
+
+// The thumb dot is the only position cue — the track has no value fill, so
+// there is no --value to paint.
+function syncThumb(slider, n) {
+  slider.value = String(n);
 }
 
 // Presence of --user-columns IS the mode — derived, never mirrored.
@@ -120,12 +137,6 @@ function clamp(slider, n) {
   // land between steps.
   const step = Number(slider.step) || 1;
   return Math.round((n - min) / step) * step + min;
-}
-
-function pctOf(slider, n) {
-  const min = Number(slider.min);
-  const max = Number(slider.max);
-  return ((n - min) / (max - min)) * 100;
 }
 
 function persist(n) {

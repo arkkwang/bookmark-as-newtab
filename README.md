@@ -44,7 +44,7 @@ bookmark-newtab/
 ├── modules/
 │   ├── render.js          pure rendering, no events
 │   ├── links.js           click interception for special URLs
-│   ├── controls.js        column slider: mode, thumb sync, persistence
+│   ├── controls.js        column slider: mode, number click resets to auto
 │   └── home-dedupe.js     keep at most one home tab per window
 └── icons/                 16/48/128 png
 ```
@@ -64,9 +64,12 @@ its thumb all read the same variables.
 ## Column slider
 
 Top-right of the page: drag the slider to set a fixed column count (persisted
-across restarts under `manualColumnCount` in `chrome.storage.local`); the
-reset button returns to the automatic column formula. Mechanism and rationale:
-`modules/controls.js` header, `docs/decisions/2026-09-06-column-count-slider.md`.
+across restarts under `manualColumnCount` in `chrome.storage.local`); click
+the number to return to the automatic column formula — the number then shows
+the auto-computed count and the slider thumb jumps to match. Mechanism and
+rationale: `modules/controls.js` header,
+`docs/decisions/2026-09-06-column-count-slider.md` and its quiet-controls
+revision `docs/decisions/2026-09-06-quiet-column-controls.md`.
 
 ## Special URL handling
 
