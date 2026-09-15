@@ -8,6 +8,10 @@
 
 **同窗口最多保留一个本页**，跨窗口不打扰（符合 Chrome 每窗口一个首页的原生模型）。触发信号 = `newtab.html` 自身加载——主页键新开、就地导航、Ctrl+T、会话恢复任何路径都以一次加载结束，所以页面自报去重，**无 service worker、无 `tabs.onCreated` URL 猜测、无状态**。
 
+## 与 `2026-09-04-special-url-navigation.md` 的耦合
+
+`https://...` 书签走原生 `target="_blank"` 开新 tab，而该 tab 因 `chrome_url_overrides` 会再次加载 `newtab.html` → 本 dedupe 触发 → 老 home tab 被关。结果是：**每次点普通书签，老 home tab 在背景里被自动关掉、新 home tab 出现在前面**——用户看不到的副作用，但每窗口仍然只有且只有一个 home tab，"每窗口一个首页"的承诺始终成立。这不是 bug，是新策略下 dedup 的高频触发形态；旧策略（原地替换）下 dedup 只在 Ctrl+T / Home 键 / 会话恢复时触发。
+
 ## 已验证的关键事实（踩坑记录）
 
 - `chrome.tabs.query` 在**无 `tabs` 权限时每个 tab 的 `url` 都是 `undefined`——包括扩展自己的页面**（Chrome 153 实测）。首版实现因此静默失效（过滤永不匹配，一个都不关）。加 `tabs` 权限后精确 URL 比较才可靠。

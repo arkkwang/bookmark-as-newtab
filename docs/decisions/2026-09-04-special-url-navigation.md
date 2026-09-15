@@ -25,6 +25,8 @@
 
 修饰键（Ctrl/Cmd/Shift/Alt）和中键一律放行原生行为。
 
+> **与 `home-dedupe.js` 的交互**：点 `https://...` 书签 → 原生 `target="_blank"` 开新 tab → 该 tab 因 `chrome_url_overrides` 加载 `newtab.html` → 触发 `dedupeHomeTabs()` 关闭老 home tab。用户视角是"老 home tab 在背景里被自动关掉，新 home tab 出现在前面"——这是 per-window dedup 的预期行为，不是 home tab 被替换；新 home tab 仍在窗口里，"每窗口一个首页"的承诺没破。详见 `docs/decisions/2026-09-06-single-home-tab.md`。
+
 ## 为什么是这些路径
 
 1. **Home tab 必须保留**。新标签页扩展的核心价值就是「书签即首页」，被点一次就消失等于把这个价值用掉一次。所有打开路径都开新标签页，新首页留在原位。
