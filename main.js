@@ -5,14 +5,12 @@
 // container (Bookmarks Bar / Other Bookmarks / Mobile Bookmarks), and within
 // each renders one folder card (label + tiles) per sub-folder.
 //
-// Special-URL handling
-// --------------------
-// Plain `http://` / `https://` links use native <a> navigation, so middle
-// click / Ctrl+click / right-click menu work for free.
-//
-// `chrome://` URLs and third-party `chrome-extension://` URLs are blocked by
-// Chrome when launched from an extension page, so we route them through the
-// chrome.tabs API instead. See docs/decisions/2026-09-04-special-url-navigation.md.
+// Every bookmark click opens in a new tab — the home page is never replaced.
+// Plain `http://` / `https://` links rely on `target="_blank"` (set in
+// render.js); `chrome://` and `chrome-extension://` URLs are blocked from an
+// extension page, so the click handler routes them through
+// `chrome.tabs.create`. See modules/links.js and
+// docs/decisions/2026-09-04-special-url-navigation.md.
 // ============================================================================
 
 import { render } from "./modules/render.js";

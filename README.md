@@ -73,12 +73,14 @@ revision `docs/decisions/2026-09-06-quiet-column-controls.md`.
 
 ## Special URL handling
 
-Plain `http://` / `https://` links use native `<a>` behavior (middle-click,
-Ctrl-click, right-click menu, drag-to-desktop, etc.), left untouched.
-`chrome://...` and third-party `chrome-extension://...` bookmarks would be
-blocked by Chrome from an extension page, so left-clicks on them are routed
-through the `chrome.tabs` API instead. Ctrl/Cmd + click keeps the default
-browser behavior. Why each URL class takes its path:
+Every bookmark click opens in a new tab and leaves the home tab in place.
+Plain `http://` / `https://` links are stamped with `target="_blank"` in
+render.js, so left-click opens a new tab natively and middle-click /
+Ctrl-click / right-click menu keep their usual "open in new tab" semantics.
+`chrome://...` and `chrome-extension://...` bookmarks would be blocked by
+Chrome from an extension page, so left-clicks on them are routed through
+`chrome.tabs.create` in `modules/links.js`. Modifier-key clicks fall through
+to the native browser behavior. Why each URL class takes its path:
 `modules/links.js` header, `docs/decisions/2026-09-04-special-url-navigation.md`.
 
 ## Single home tab per window
@@ -99,5 +101,4 @@ older home tabs in its own window, so at most one stays open per window
   our own pages)
 
 The special-URL workaround itself needs no `tabs` permission; basic
-`tabs.update` / `tabs.create` / `tabs.getCurrent` / `tabs.remove` work
-without it.
+`tabs.create` works without it.

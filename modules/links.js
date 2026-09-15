@@ -1,14 +1,19 @@
 // ============================================================================
-// links.js — click interception for URLs Chrome won't navigate to natively
+// links.js — click interception for URLs Chrome won't navigate natively
 //
-// When a new-tab extension page links to `chrome://...` or another
-// extension's `chrome-extension://...` URL, Chrome blocks the navigation
-// because it considers the link cross-origin / privileged. We route those
-// clicks through `chrome.tabs.update` or `chrome.tabs.create` instead, which
-// run on the browser side and bypass the restriction.
+// When a new-tab extension page links to `chrome://...` or any
+// `chrome-extension://...` URL, Chrome blocks the navigation because it
+// considers the link cross-origin / privileged. We route those left-clicks
+// through `chrome.tabs.create` instead, which runs on the browser side and
+// bypasses the restriction.
 //
-// Plain http(s):// links are NOT touched — they keep the full native <a>
-// behavior (middle-click, Ctrl-click, right-click, drag, etc.).
+// Plain http(s):// links are NOT touched here — render.js stamps every
+// bookmark anchor with target="_blank", so left-click already opens a new
+// tab natively (and Ctrl / middle / right-click keep their browser-native
+// "open in new tab" semantics for free).
+//
+// Every path opens in a new tab and keeps the home tab itself intact —
+// see docs/decisions/2026-09-04-special-url-navigation.md.
 // ============================================================================
 
 /**
@@ -20,9 +25,10 @@ export function setupLinkInterceptor(root) {
 }
 
 function onClick(event) {
-  // Only care about left-clicks on our bookmark anchors.
+  // Only left-clicks on our bookmark anchors.
   if (event.button !== 0) return;
   if (event.defaultPrevented) return;
+  // Modifier keys fall through to native browser behavior.
   if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
 
   const a = event.target.closest("a.bookmark");
@@ -31,48 +37,21 @@ function onClick(event) {
   const url = a.href;
   if (!url) return;
 
-  if (url.startsWith("chrome://")) {
+  // chrome:// and chrome-extension:// are blocked from an extension page;
+  // route through chrome.tabs.create so the navigation runs on the browser
+  // side.
+  if (url.startsWith("chrome://") || url.startsWith("chrome-extension://")) {
     event.preventDefault();
-    chrome.tabs.update({ url });
-    return;
-  }
-
-  if (
-    url.startsWith("chrome-extension://") &&
-    !url.startsWith(`chrome-extension://${chrome.runtime.id}/`)
-  ) {
-    event.preventDefault();
-    openThirdPartyExtensionPage(url);
-    return;
-  }
-
-  // Otherwise: let the browser handle it.
-}
-
-// ---------------------------------------------------------------------------
-// chrome-extension://<other-id>/...
-//
-// `chrome.tabs.update` still carries the current extension's origin and
-// Chrome refuses the cross-extension jump. `chrome.tabs.create` runs on the
-// browser side instead, like a user typed the URL in the address bar.
-//
-// Strategy: create the target tab first, then close the current New Tab.
-// If create fails, the user keeps their New Tab intact.
-// ---------------------------------------------------------------------------
-
-function openThirdPartyExtensionPage(url) {
-  chrome.tabs.getCurrent((currentTab) => {
-    chrome.tabs.create(
-      {
-        url,
-        active: true,
-        index: currentTab?.index,
-      },
-      () => {
-        if (!chrome.runtime.lastError && currentTab?.id != null) {
-          chrome.tabs.remove(currentTab.id);
-        }
+    chrome.tabs.create({ url, active: true }, () => {
+      if (chrome.runtime.lastError) {
+        // create failed (e.g. URL blocked). Surface it — the click was
+        // already preventDefault'd so the user otherwise sees nothing.
+        console.warn(
+          "tabs.create failed:",
+          chrome.runtime.lastError.message,
+          url
+        );
       }
-    );
-  });
+    });
+  }
 }

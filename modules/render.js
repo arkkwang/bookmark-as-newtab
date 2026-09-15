@@ -85,7 +85,14 @@ function renderTile(node, clickable, level = 0) {
   const el = document.createElement(tag);
   el.className = `tile ${variant}`;
   el.title = node.title || "";
-  if (clickable) el.href = node.url;
+  if (clickable) {
+    el.href = node.url;
+    // Open every bookmark in a new tab — left-click must not navigate the
+    // home page itself away. target="_blank" preserves the home tab so
+    // Ctrl+click / middle-click / right-click still behave the same.
+    el.target = "_blank";
+    el.rel = "noopener";
+  }
 
   el.appendChild(makeIcon(node, clickable, level));
 
