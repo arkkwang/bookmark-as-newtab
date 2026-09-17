@@ -5,6 +5,10 @@ Each top-level container (Bookmarks Bar / Other Bookmarks) becomes a section;
 each sub-folder becomes a labeled card whose first column is the folder name
 (blue tile) and the second column is the bookmark links.
 
+The page can also **reorder bookmarks within folders by recent click count** —
+a small, opt-out feature wired through a plugin registry. See the Features
+section below and `docs/decisions/2026-09-17-bookmark-frequent-sort.md`.
+
 ## Install (unpacked)
 
 1. Open `chrome://extensions/`
@@ -33,20 +37,32 @@ Reload after editing any file: hit the refresh icon on the extension card.
 └────────────────────────────────────────────┘
 ```
 
+Top-right of the page: a column slider (drag to fix count, click the number
+to return to auto) and a ⚙ button that opens the feature settings popover.
+
 ## Files
 
 ```
 bookmark-newtab/
-├── manifest.json          MV3 manifest, permissions: bookmarks + favicon + storage + tabs
-├── newtab.html            minimal shell (top-right column slider)
-├── style.css              all styles (config + palette variables at :root)
-├── main.js                entry: reads tree, mounts, wires clicks + controls
+├── manifest.json               MV3 manifest, permissions: bookmarks + favicon + storage + tabs
+├── newtab.html                 top-right controls (column slider + ⚙ + popover) + #app mount
+├── style.css                   all styles (config + palette variables at :root)
+├── main.js                     entry: init features → rerender → wire click handler
 ├── modules/
-│   ├── render.js          pure rendering, no events
-│   ├── links.js           click interception for special URLs
-│   ├── controls.js        column slider: mode, number click resets to auto
-│   └── home-dedupe.js     keep at most one home tab per window
-└── icons/                 16/48/128 png
+│   ├── render.js               DOM construction; awaits applyToTree() to mutate the tree
+│   ├── links.js                click handler: chrome:// routing + fan-out to enabled click recorders
+│   ├── controls.js             column slider
+│   ├── home-dedupe.js          single home tab per window
+│   ├── feature-controls.js     ⚙ button + popover for feature settings (toggle / reset)
+│   ├── url.js                  canonicalize() — shared URL identity helper
+│   ├── usage-tracker.js        click history storage layer (consumed by click-driven features)
+│   └── features/
+│       ├── index.js            feature registry: list, dispatch, enabled-state cache
+│       └── frequent-sort.js    first feature: reorder within each folder by descending click count
+├── docs/decisions/             ADRs — history of design decisions and revisions
+├── icons/                      16/48/128 png
+├── test.mjs                    Node-based unit tests for the modules
+└── test/                       Playwright browser test artifacts (mock-chrome.js + screenshots)
 ```
 
 Each module has a header comment explaining its scope. `render.js` only
@@ -70,6 +86,23 @@ the auto-computed count and the slider thumb jumps to match. Mechanism and
 rationale: `modules/controls.js` header,
 `docs/decisions/2026-09-06-column-count-slider.md` and its quiet-controls
 revision `docs/decisions/2026-09-06-quiet-column-controls.md`.
+
+## Features
+
+Click the ⚙ button to open the settings popover. Each feature shows up as
+a row with a checkbox, name, short description, and (if it has persistent
+state to clear) a 重置 button.
+
+The first feature is **按使用频率排序** — within each folder, bookmarks clicked
+≥ 3 times in the last 7 days are sorted to the front, descending by click
+count. Others stay in chrome's original order. Toggling the feature off
+restores chrome's order; 重置 wipes the click history.
+
+Adding a new feature is two files: one under `modules/features/` that
+implements the interface, and one line in `modules/features/index.js`'s
+`FEATURES` array. The plugin architecture and the feature interface are
+documented in `docs/decisions/2026-09-17-feature-plugin-architecture.md`.
+The current behavior is in `docs/decisions/2026-09-17-bookmark-frequent-sort.md`.
 
 ## Special URL handling
 
@@ -95,7 +128,8 @@ older home tabs in its own window, so at most one stays open per window
 
 - `bookmarks` — read the bookmark tree
 - `favicon` — render favicons via the `chrome-extension://<id>/_favicon/` endpoint
-- `storage` — persist the manual column count
+- `storage` — persist the manual column count, per-feature enabled state, and
+  click history (used by the frequent-sort feature)
 - `tabs` — see tab URLs so home-dedupe can tell which tabs show this page
   (without it `chrome.tabs.query()` reports every url as `undefined`, even
   our own pages)
