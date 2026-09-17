@@ -1,17 +1,4 @@
-// ============================================================================
-// render.js — DOM construction
-//
-// One tile type, two flavors:
-//   .tile.field             → <div>, sky-blue label, no favicon
-//   .tile.bookmark          → <a>,    with favicon, default link styling
-//
-// Tree mutation is owned by feature plugins (see modules/features/). At
-// render time, render() lets every enabled feature mutate topLevel in
-// place (e.g. features/frequent-sort reorders children within each folder
-// by descending click count), then mounts the resulting tree. Features
-// are expected to express their semantics through tree structure (order,
-// grouping) — not through per-tile styling — so the visual layer stays
-// single-vocabulary.
+// render.js — base bookmark DOM construction. No feature imports or metadata.
 //
 // Folder sections hold a flat flex stream of tiles: the folder's own
 // label, then its URLs, and any subfolder's label + URLs (recursively,
@@ -20,19 +7,12 @@
 // on the icon.
 // ============================================================================
 
-import { applyToTree } from "./features/index.js";
-
-/**
- * Mount the bookmark tree into `root`.
- * @param {HTMLElement} root
- * @param {Array} topLevel - children of the bookmarks root node
- */
-export async function render(root, topLevel) {
-  // Features run first — each enabled feature mutates `topLevel` in place
-  // (e.g. reorder .children within folders). After this returns the tree
-  // is the final shape we mount.
-  await applyToTree(topLevel);
-  root.replaceChildren(...topLevel.map(renderTopSection));
+// Returns the correspondence between data and mounted elements. All feature
+// behavior belongs to subscribers notified by the host after this returns.
+export function render(root, topLevel) {
+  const items = [];
+  root.replaceChildren(...topLevel.map((node) => renderTopSection(node, items)));
+  return items;
 }
 
 /**
@@ -40,19 +20,20 @@ export async function render(root, topLevel) {
  * followed by each child rendered as either a tile (for URLs) or a folder
  * section (for folders).
  */
-function renderTopSection(node) {
+function renderTopSection(node, items) {
   const section = document.createElement("section");
   section.className = "top-section";
 
   const header = document.createElement("header");
   const h1 = document.createElement("h1");
   h1.textContent = node.title || "(untitled)";
+  items.push({ node, element: h1, labelElement: h1 });
   header.appendChild(h1);
   section.appendChild(header);
 
   for (const child of node.children || []) {
-    if (child.url) section.appendChild(renderTile(child, true));
-    else if (child.children) section.appendChild(renderFolderSection(child));
+    if (child.url) section.appendChild(renderTile(child, true, items));
+    else if (child.children) section.appendChild(renderFolderSection(child, items));
   }
 
   return section;
@@ -64,14 +45,14 @@ function renderTopSection(node) {
  * level deeper for any subfolder. Subfolder labels are emitted as
  * ordinary field tiles — no nested boxes.
  */
-function renderFolderSection(folder) {
+function renderFolderSection(folder, items) {
   const section = document.createElement("div");
   section.className = "folder-section";
 
   const walk = (node, level) => {
-    section.appendChild(renderTile(node, false, level));
+    section.appendChild(renderTile(node, false, items, level));
     for (const child of node.children || []) {
-      if (child.url) section.appendChild(renderTile(child, true));
+      if (child.url) section.appendChild(renderTile(child, true, items));
       else if (child.children) walk(child, level + 1);
     }
   };
@@ -85,7 +66,7 @@ function renderFolderSection(folder) {
  * `clickable: false` → <div class="tile field">. Same DOM shape, only the
  * tag and the icon differ — visual distinction is purely CSS.
  */
-function renderTile(node, clickable, level = 0) {
+function renderTile(node, clickable, items, level = 0) {
   const tag = clickable ? "a" : "div";
   const variant = clickable ? "bookmark" : "field";
 
@@ -108,6 +89,7 @@ function renderTile(node, clickable, level = 0) {
   label.textContent = node.title || (clickable ? node.url : "(untitled)");
 
   el.appendChild(label);
+  items.push({ node, element: el, labelElement: label });
   return el;
 }
 

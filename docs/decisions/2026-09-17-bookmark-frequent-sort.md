@@ -42,9 +42,9 @@
 
 | 常量 | 值 | 所在模块 |
 |---|---|---|
-| 时间窗口 | 7 天 | `modules/usage-tracker.js` (`WINDOW_MS`) |
-| 阈值 | 3 次 | `modules/features/frequent-sort.js` (`MIN_COUNT`) |
-| 存储上限 | 200 条 | `modules/usage-tracker.js` (`RING_CAP`) |
+| 时间窗口 | 7 天 | `modules/features/frequent-sort/usage-tracker.js` (`WINDOW_MS`) |
+| 阈值 | 3 次 | `modules/features/frequent-sort/index.js` (`MIN_COUNT`) |
+| 存储上限 | 200 条 | `modules/features/frequent-sort/usage-tracker.js` (`RING_CAP`) |
 
 阈值定为 3 的理由：少于 3 次不构成"习惯"。1-2 次只是偶然——否则每次随手点一个就永久标记。
 
@@ -77,7 +77,7 @@
 - 关闭"按使用频率排序"——立刻恢复 chrome 的原始顺序
 - 点击"重置"——清空本地点击历史（开发调试用）
 
-底层接口在 `modules/features/index.js`，具体特性实现在 `modules/features/frequent-sort.js`。详见 [2026-09-17-feature-plugin-architecture.md](2026-09-17-feature-plugin-architecture.md)。
+底层接口在 `modules/features/index.js`，具体特性实现在 `modules/features/frequent-sort/index.js`。详见 [2026-09-17-feature-plugin-architecture.md](2026-09-17-feature-plugin-architecture.md)。
 
 ## 关键教训
 

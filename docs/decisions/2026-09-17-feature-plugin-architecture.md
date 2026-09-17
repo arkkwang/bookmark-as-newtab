@@ -1,113 +1,98 @@
-# 特性插件架构
+# Feature 架构：独立生命周期与三个宿主扩展点
 
-**日期**：2026-09-17
-**状态**：已实施
+日期：2026-09-17
+状态：已实施；替代此前 apply / decorate / mount 与每次输入整页重渲染的方案。
 
-## 背景
+## 职责边界
 
-`frequent-sort` 是第一个对书签树做改动的"特性"。后续可能增加类似机制（如"最近添加置顶"、"长期未用变灰"、"手动置顶"）。如果每个特性都自己直接 hook 到 render / click handler / storage，会导致：
+应用负责读取书签、构造基础 DOM、原生导航和发布通用事件。Feature 负责自己的 UI、计算、样式与状态。应用不读取 Feature 私有标记、不生成具体 Feature 的 CSS 类。
 
-- render.js 与每个特性耦合
-- links.js 与每个特性耦合
-- 开关 / 重置逻辑散落
-- 增加第 N 个特性时需要改 main.js / render.js / links.js
+```text
+main.js
+  ├─ features/index.js             只注册具体 Feature
+  │    └─ runtime.js               启停、持久化、样式和订阅生命周期
+  ├─ bookmark-view.js              读取 → 渲染前订阅 → 基础渲染 → 渲染后通知
+  ├─ render.js                     只生成 DOM 与 node/element 映射
+  └─ links.js                      原生链接处理与通用点击通知
 
-需要一套**最小**的抽象，让"加新特性"这件事不需要改框架代码。
-
-## 方案：特性注册表 + 最小接口
-
-### 一、模块结构
-
-```
-modules/
-  features/
-    index.js          ← 注册表：列出所有特性、缓存启用状态、分发调用
-    frequent-sort.js  ← 一个具体特性（目前唯一）
-  usage-tracker.js    ← 通用存储层，被 frequent-sort 使用
-  url.js              ← canonicalize() — 共享的 URL 身份助手（写读两侧都要用）
-  render.js           ← render() 入口处 await applyToTree()
-  links.js            ← onClick 处 fan-out 到所有启用的 click recorder
-  feature-controls.js ← ⚙ 按钮 + popover：列出所有特性 + 开关 + 重置
+features/
+  search/
+    index.js                       输入、焦点、DOM 高亮与清理
+    match.js                       纯匹配与排序
+    style.css                      输入框与高亮样式
+  frequent-sort/
+    index.js                       频率排序策略与订阅
+    usage-tracker.js                本 Feature 私有点击历史存储
 ```
 
-新增特性的流程：
-
-**Tree-mutating 特性**（reorder / add / remove 子节点）—— 只动 2 个文件：
-
-1. 在 `modules/features/` 加一个文件，实现下面的最小接口
-2. 在 `features/index.js` 的 `FEATURES` 数组里追加
-
-**Visual 特性**（给 tile 加 class / icon / style）—— 需要先扩 interface（增加如 `decorate(node, el)` 的 render hook），再按 tree-mutating 流程加。改动量 ≈ 3 文件（interface + 注册表 + render.js），但仍然不需要改 main.js / newtab.html / style.css 的整体结构。
-
-视觉特性不会改 chrome.bookmarks 的元字段（url / title / dateAdded / dateLastModified / id / parentId / index）——只允许改 `.children` 顺序与节点的自定义字段。这是契约，由 review 把关，不是注册表强制。
-
-### 二、特性接口（每个特性导出的最小契约）
+## Feature 接口
 
 ```js
-// 必填：
-export const id = "frequent-sort";            // 唯一标识，用在 storage key
-export const label = "...";                    // 设置 UI 显示名
-export const defaultEnabled = true;            // 首次安装的默认状态
+export const id = "example";
+export const label = "特性名称";
+export const defaultEnabled = true;
+export const description = "可选说明";
+export const stylesheet = new URL("./style.css", import.meta.url).href; // 可选
 
-// 可选：
-export const description = "...";              // 设置 UI 描述（tooltip / 副标题）
-export function getClickRecorder() { ... }    // 返回 (url) => void
-export async function apply(topLevel) { ... }  // 在 render() 入口前改树
-export async function clear() { ... }          // 设置 UI 的"重置"按钮调用
+export function setup(ctx) {
+  // 只订阅本 Feature 需要的事件。
+  // 在 ctx.controlsSlot 内创建自己的控件。
+  return () => { /* 清理自己的 UI、事件监听、计时器及视觉效果 */ };
+}
+
+export async function clear() { /* 可选：重置持久化数据 */ }
 ```
 
-注册表通过 `typeof === "function"` 检查决定是否调用可选方法——特性可以**只**用其中一部分。比如一个"长期未用变灰"特性可能不需要 `getClickRecorder`（它读 chrome.bookmarks 自带的 `dateLastUsed` / `lastVisitTime`），只需要 `apply()` 和 `clear()`。
+`setup` 与返回的 disposer 可以是同步或异步；afterRender、bookmarkClick 回调是同步通知，beforeRender 回调允许异步。
 
-### 三、注册表的关键决定
+ctx 仅提供：
 
-- **`FEATURES` 是单一来源**——增删改都在 `features/index.js` 的数组里。**顺序 = apply() 顺序** = 特性可观察到的修改顺序。
-- **预加载 + 同步查询**——`init()` 一次性读 chrome.storage 把每个特性的启用状态载入内存；之后 `isEnabled()` 是同步的，点击 handler 不会阻塞。
-- **`applyToTree(topLevel)` 是 async**——因为特性的 `apply()` 可能要读自己的存储（如 click history）。
-- **存储 key 命名**——`feature.${id}.enabled` 在 chrome.storage.local 里。约定、不集中管理——每个特性对自己的 key 负责（如果它需要别的 key，自己管理）。
-- **特性不应改 chrome.bookmarks 元字段**（url / title / dateAdded / dateLastModified / id / parentId / index）——只能改 `.children` 顺序、节点的自定义字段。**契约而非强制**，由 review 把关。
+| 能力 | 契约 |
+| --- | --- |
+| `controlsSlot` | 当前 Feature 独享的 DOM 插槽，由 runtime 创建和移除 |
+| `controlsElement` | 宿主控件区元素；用于判断点击是否属于控件，不依赖宿主选择器 |
+| `onBeforeRender(callback)` | 接收本次渲染的树副本，可调整顺序；不改书签元数据，不写 chrome.bookmarks |
+| `onAfterRender(callback)` | 接收提交后的 `{ node, element, labelElement }[]`；node 只读，DOM 效果由 Feature 自己管理 |
+| `onBookmarkClick(callback)` | 接收 URL；只处理主页面中无修饰键的左键书签点击 |
 
-### 四、设置入口
+三种订阅均返回取消函数，runtime 也会在释放实例时统一清理。ctx 不提供重渲染、书签读取、根 DOM 替换等能力。
 
-页面右上角 ⚙ 按钮（与列数控制同一行）。点击展开一个简洁 popover，列出每个特性：
+## 宿主渲染
 
-- 复选框（启用 / 关闭）
-- 名称 + 一句话描述
-- 如果特性有 `clear()`，显示"重置"按钮
+`bookmark-view.refresh()` 从读取开始分配版本号。读取完成、beforeRender 完成以及异常路径都检查该版本，旧请求不能覆盖新页面或替换当前错误状态。
 
-特性切换 → 立刻触发 re-render（重新 `chrome.bookmarks.getTree()` + `applyToTree()` + 挂载）。不刷新整个页面，popover 不关闭。
+beforeRender 按 Feature 注册顺序执行。每个回调在独立副本上运行，成功后才采用结果；异常不保留部分修改。执行期间若 Feature 被关闭，也不采用它的结果。
 
-popover 是 `.controls` 的子节点（不是 body 直接子元素）——`render()` 时 `root.replaceChildren(...)` 只清空 `#app` 内部，不会销毁打开的 popover。popover 用 `position: absolute; top: 100%; right: 0` 跟随 `.controls` 的位置，加新控件到 `.controls` 时不需要调 popover 偏移。
+`render()` 无 Feature import、无 Feature 字段条件判断。它构造标题、文件夹与书签元素，并返回数据和元素的映射。宿主在提交 DOM 后调用 `afterRender(items)`。当前渲染失败时通知空映射，让视觉 Feature 释放旧引用。
 
-### 五、错误处理契约
+## 搜索
 
-- **`setEnabled(id, value)`** 写 storage 失败时回滚内存 cache 到原值，**并抛出错误**。调用方（`feature-controls.js` 的 checkbox change handler）必须 catch 并把 UI 回滚到 `isEnabled(id)`——否则 UI checkbox 会撒谎说"启用"但实际 storage 里没写。
-- **`applyToTree(topLevel)`** 每个 feature 的 `apply()` 包独立 try/catch，抛错时 log + continue。一个 feature 的 bug 不应该空白整页。
-- **`clearFeatureState(id)`** 抛错时由调用方（重置按钮）catch + warn；当前实现是 fire-and-log，但 UI 已经把重置作为单独动作处理。
+搜索只订阅 afterRender，收到新映射时建立索引并重新应用当前查询。输入只计算匹配和更新已有元素，不调用宿主刷新、不重新读取书签或 storage、不触发排序，也不修改书签节点。
 
-### 六、不做的事（明确）
+查询统一小写、中文转无声调拼音；输入法组合期间去除拼音分隔引号、空格和逗号。原始查询仅保留用于文字高亮。
 
-| 不做                              | 理由                                                      |
-| --------------------------------- | --------------------------------------------------------- |
-| 依赖注入容器                      | 特性是普通 ES module，import 是它的依赖获取方式           |
-| 热注册 / 异步发现                 | 所有特性在`features/index.js` 数组里写死，编译期可见    |
-| 特性优先级 / 冲突解决             | `FEATURES` 数组的顺序就是契约                           |
-| 特性间通信                        | 特性 A 想读特性 B 的状态，自己 import B；不通过注册表间接 |
-| 特性配置 UI（threshold 数字之类） | 常量写在特性文件里；调节用改代码 + git 提交的形式做       |
+匹配串：`标题 + URL + 全拼 + 首字母 + 全拼`，以空格分隔。得分：`2 × 最长公共子串长度 + 最长公共子序列长度`。仅高亮前 5 个正分结果，同分按页面顺序。无字段额外权重；同音中文采用相同拼音查询。
 
-如果未来发现需要其中任何一项，再加。但**目前 YAGNI**——每个被否决的抽象都对应一个真实发生过的问题，没发生过的就不要提前建。
+搜索保存自己的 DOM 效果，清空、禁用或重新收到视图时撤销；拼音命中用背景提示，原标题中实际出现的连续片段用 mark 提示。没有 `_searchHit` 等写入书签节点的中间字段。
 
-## ADR 不变量遵守
+Chrome 新标签页地址栏优先获得焦点。搜索挂载时尝试聚焦；点击页面非交互区域后聚焦搜索，尊重控件、链接、修饰键和文本选区。
 
-| ADR                        | 本次是否违反                                                                                         |
-| -------------------------- | ---------------------------------------------------------------------------------------------------- |
-| 不写 chrome.bookmarks      | ✅ 特性只读不写                                                                                      |
-| 不动书签数据               | ✅ 同上                                                                                              |
-| 不引入 chrome.history 权限 | ✅                                                                                                   |
-| 蓝白二色调色板             | ✅ 设置 UI 用现有色板，无新色相                                                                      |
-| 不调顺序                   | ⚠️ 间接触发——具体方案见[2026-09-17-revise-bookmark-order.md](2026-09-17-revise-bookmark-order.md) |
+## 频率排序与 Usage Tracker
 
-## 关键教训
+频率排序在 setup 中订阅 beforeRender 与 bookmarkClick。使用记录、时间窗口、记录上限、聚合和持久化都由其目录内的 usage-tracker 管理。
 
-1. **抽象的边界 = 文件数 + 改动面**——这套抽象把"加新特性"的改动面收敛到一个新文件 + 一行 import。换以前的设计，加一个特性要改 4-5 个文件，diff 散落。
-2. **预设不做的事比预设要做的事更重要**——明确写出"不做依赖注入 / 不做特性间通信"，让未来读代码的人知道这些不是疏漏，是有意识的选择。
-3. **`typeof === "function"` 守卫 > 接口继承**——JS 没有真正的接口，多个特性可选方法自然用可选导出 + typeof 检查来表达，比 TypeScript interface 更轻。
+Usage Tracker 当前没有独立用户功能或其他消费者，因此不独立注册成 Feature，也不放公共层。关闭频率排序同时停止接收新的点击；关闭前已经接收的记录允许完成写入。原有 `clickHistory` 存储键和数据格式保持不变。
+
+## 启停与失败
+
+- init、启停、重置和整体释放进入同一个生命周期队列，避免重叠挂载与关闭。
+- 启用时先准备独立实例，再持久化启用状态，成功后才发布其订阅；准备或存储失败不会把关闭状态改成开启。
+- runtime 回收插槽、样式和订阅；Feature 自己负责 setup 失败时的监听器/计时器等副作用回滚，正常路径通过 disposer 清理。
+- 启动时某个 Feature 失败会记日志并保持该实例关闭，不阻断其余 Feature 或基础页面。
+- 关闭实例后先撤下活动订阅再清理资源；单个回调或 disposer 抛错不阻断其他 Feature 或原生导航。
+- 含 beforeRender 订阅的 Feature 启停/重置要求宿主刷新，runtime 返回布尔值给设置 UI。纯视觉 Feature 不重渲染；新启用时立即获得当前视图。
+- CSS 随实例加载和移除。公共布局、配色与设置弹窗属于应用层，具体样式属于 Feature 自己。
+
+## 验证
+
+`node test.mjs` 覆盖匹配、输入法、原始树不变、输入不触发读取或重渲染、视图更新后重新高亮、启停并发、挂载失败清理、存储失败回滚、异步渲染旧结果丢弃，以及关闭频率排序停止记录点击。

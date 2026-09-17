@@ -1,5 +1,5 @@
 // ============================================================================
-// features/frequent-sort.js — within-folder sort by click frequency
+// features/frequent-sort/index.js — within-folder sort by click frequency
 //
 // For each folder in the tree, reorder its children so URLs clicked at
 // least MIN_COUNT times in the last 7 days appear first, sorted by
@@ -26,8 +26,8 @@ import {
   clearClickHistory,
   getClickCountsInWindow,
   recordClick,
-} from "../usage-tracker.js";
-import { canonicalize } from "../url.js";
+} from "./usage-tracker.js";
+import { canonicalize } from "../../url.js";
 
 // Threshold for a URL to be considered "frequent". Below this count in the
 // 7-day window, the URL stays in its original position. 3 is the lower
@@ -42,15 +42,15 @@ export const description =
   `其它书签保持原顺序`;
 export const defaultEnabled = true;
 
-// Returns the click recorder wired into this feature. The registry's
-// getEnabledClickRecorders() picks it up only when the feature is enabled.
-export function getClickRecorder() {
-  return recordClick;
+export function setup({ onBeforeRender, onBookmarkClick }) {
+  const unsubscribeRender = onBeforeRender(sortByUsage);
+  const unsubscribeClick = onBookmarkClick(recordClick);
+  return () => { unsubscribeRender(); unsubscribeClick(); };
 }
 
 // Reorder each folder's children: frequent URLs first (sorted desc),
 // the rest in original order. See file header for the rationale.
-export async function apply(topLevel) {
+async function sortByUsage(topLevel) {
   const counts = await getClickCountsInWindow();
   for (const folder of walkFolders(topLevel)) {
     sortChildrenByCount(folder.children, counts);

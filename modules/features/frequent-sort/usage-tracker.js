@@ -1,6 +1,5 @@
 // ============================================================================
-// usage-tracker.js — local click history (storage layer for click-driven
-// features, currently used by features/frequent-sort.js)
+// usage-tracker.js — private click history storage for frequent-sort.
 //
 // Why we count ourselves
 // ----------------------
@@ -34,7 +33,7 @@
 // manifest.json's permissions.
 // ============================================================================
 
-import { canonicalize } from "./url.js";
+import { canonicalize } from "../../url.js";
 
 const STORAGE_KEY = "clickHistory";
 const SCHEMA_VERSION = 1;

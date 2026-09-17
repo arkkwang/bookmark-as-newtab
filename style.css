@@ -88,6 +88,22 @@ h1 {
   z-index: 100;
 }
 
+/* Feature-owned controls are mounted into slots, not relative to app buttons. */
+.feature-controls-slot {
+  display: contents;
+  gap: inherit;
+}
+
+.feature-slot {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+
+.feature-slot:empty {
+  display: none;
+}
+
 .slider {
   appearance: none;
   -webkit-appearance: none;
