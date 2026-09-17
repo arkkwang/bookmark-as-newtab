@@ -26,6 +26,10 @@
   --ctrl-hover:   #94a3b8;
   --ctrl-active:  #64748b;
   --ctrl-halo:    rgba(148, 163, 184, 0.18);
+
+  /* Muted text — for secondary descriptions in popovers, helper copy, etc.
+     Resolves the "what's the secondary text color?" question once. */
+  --text-muted:   #888;
 }
 
 * { box-sizing: border-box; }
@@ -71,7 +75,7 @@ h1 {
 }
 
 /* ===========================================================================
-   Controls — top-right column slider
+   Controls — top-right column slider + feature toggle
    =========================================================================== */
 
 .controls {
@@ -173,6 +177,136 @@ h1 {
 }
 
 .slider-value:focus-visible {
+  outline: 2px solid var(--ctrl-hover);
+  outline-offset: 2px;
+}
+
+/* The feature-toggle button: same visual weight as .slider-value at rest
+   (a small text-like glyph), deepening on hover. Same restraint applies —
+   no border, no background — the glyph is the affordance. */
+.features-toggle {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 4px 6px;
+  margin: 0;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--ctrl-hover);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.features-toggle:hover {
+  color: var(--text);
+}
+
+.features-toggle:focus-visible {
+  outline: 2px solid var(--ctrl-hover);
+  outline-offset: 2px;
+}
+
+/* ===========================================================================
+   Feature settings popover
+   =========================================================================== */
+
+.features-popover {
+  /* Anchored to .controls (its parent in newtab.html) so position follows
+     automatically when controls grow. top:100% sits just below the
+     controls row; margin-top gives breathing room. right:0 right-aligns
+     with .controls' right edge. */
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 6px;
+  width: 280px;
+  max-width: calc(100vw - 2 * var(--page-pad-x));
+  background: var(--card-bg);
+  border: 2px solid var(--card-border);
+  border-radius: 6px;
+  padding: 6px;
+  z-index: 101;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.features-popover[hidden] {
+  display: none;
+}
+
+.features-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.feature-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+}
+
+.feature-row:hover {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.feature-label {
+  flex: 1 1 auto;
+  cursor: pointer;
+  font: inherit;
+  color: var(--text);
+  /* <label> defaults to inline; block so name/desc wrap onto their own lines. */
+  display: block;
+}
+
+.feature-label input[type="checkbox"] {
+  margin: 2px 8px 0 0;
+  cursor: pointer;
+  /* Float so the label text wraps beside it on the first line, with the
+     description flowing under the checkbox on subsequent lines. */
+  float: left;
+}
+
+.feature-name {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  /* Leave space for the floated checkbox. */
+  margin-left: 22px;
+}
+
+.feature-desc {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin: 2px 0 0 22px;
+  line-height: 1.4;
+}
+
+.feature-reset {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--card-border);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--ctrl-hover);
+  cursor: pointer;
+  align-self: center;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.feature-reset:hover {
+  color: var(--text-hover);
+  border-color: var(--text-hover);
+}
+
+.feature-reset:focus-visible {
   outline: 2px solid var(--ctrl-hover);
   outline-offset: 2px;
 }

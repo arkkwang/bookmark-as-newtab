@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="controls" role="group" aria-label="列数控制">
+  <div class="controls" role="group" aria-label="页面控制">
     <input
       type="range"
       class="slider"
@@ -19,6 +19,19 @@
       class="slider-value"
       type="button"
       title="点击恢复自动列数">–</button>
+    <button
+      class="features-toggle"
+      type="button"
+      aria-label="特性设置"
+      title="特性设置">⚙</button>
+    <!-- Popover lives inside .controls so its position follows .controls
+         automatically via CSS (position: absolute; top: 100%; right: 0).
+         Adding another control to .controls does not require adjusting
+         the popover offset. Still outside #app so re-rendering the
+         bookmark tree does not destroy an open popover. -->
+    <div class="features-popover" hidden role="dialog" aria-label="特性设置">
+      <div class="features-list"></div>
+    </div>
   </div>
   <main id="app"></main>
   <script src="main.js" type="module"></script>
