@@ -1,59 +1,44 @@
-/* Search input — inserted into the host-provided feature slot by setup(ctx).
-   The host has no knowledge of the search UI. Quiet chrome (transparent border,
-   thumb-color underline on focus) to match the slider / ⚙ visual weight. */
+/* Search shares the host interaction palette; matching never moves tiles. */
 .search-input {
   appearance: none;
   -webkit-appearance: none;
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--ctrl-track);
-  border-radius: 0;
-  padding: 4px 6px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-item);
+  padding: 6px 10px;
   margin: 0;
   font: inherit;
-  font-size: 13px;
-  line-height: 1;
+  font-size: 12px;
+  line-height: 20px;
   color: var(--text);
-  width: 160px;
-  outline: none;
-  transition: border-color 0.15s ease;
+  width: 260px;
+  min-width: 0;
+  max-width: 100%;
 }
-
-.search-input::placeholder {
-  color: var(--ctrl-hover);
-}
-
-.search-input:hover {
-  border-bottom-color: var(--ctrl-hover);
-}
-
+.search-input::placeholder { color: var(--text-muted); }
+.search-input:hover { border-color: var(--ctrl-thumb); }
 .search-input:focus {
-  border-bottom-color: var(--ctrl-active);
+  border-color: var(--accent);
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 1px;
 }
-
-.search-input:focus-visible {
-  outline: 2px solid var(--ctrl-hover);
-  outline-offset: 2px;
-}
-
-/* Search-feature highlight: <mark class="search-hit"> wraps the matched
-   substring inside a tile-label. Sits inside the existing blue/white
-   palette — pale yellow background so the hit pops without introducing
-   a new hue. */
+.search-input:focus-visible { outline-color: var(--accent-border); }
 mark.search-hit {
-  background: #fff3a0;
-  color: #332900;
+  background: var(--accent-mark);
+  color: var(--accent-text);
   border-radius: 2px;
   padding: 0 1px;
+  font-weight: 600;
 }
-
-/* Direct matches only; matching children do not mark their parent. */
+/* URL and pinyin matches may have no literal title range: retain the tile cue. */
 .tile-search-hit {
-  background: rgba(255, 243, 160, 0.55);  /* same yellow as <mark> but tile-wide */
-  border-radius: 3px;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  border-radius: var(--radius-item);
 }
-
-/* Keep the folder's blue label legible around its highlighted text. */
-.tile.field.tile-search-hit {
-  background: rgba(148, 163, 184, 0.18);
+.tile-search-hit .tile-label { color: var(--accent-text); }
+.tile.bookmark.tile-search-hit:hover { background: var(--accent-hover); }
+.tile.field.tile-search-hit > .tile-label { background: var(--accent-mark); }
+@media (max-width: 720px) {
+  .search-input { width: min(260px, calc(100vw - 168px)); }
 }
