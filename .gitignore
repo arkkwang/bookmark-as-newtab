@@ -6,3 +6,7 @@ Thumbs.db
 .vscode/
 .idea/
 node_modules/
+
+# Playwright tool scratch (snapshot/console dumps) — never commit.
+.playwright-mcp/
+.playwright-cli/
