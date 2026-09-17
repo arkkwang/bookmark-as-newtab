@@ -1,14 +1,17 @@
 // ============================================================================
 // render.js — DOM construction
 //
-// One tile type, two flavors
-// --------------------------
-// Every tile in the page is a `.tile` with shared sizing. The only
-// differences are whether it is a clickable link (`.bookmark`) or a
-// non-clickable label (`.field`), and the visual chrome applied via CSS.
+// One tile type, two flavors:
+//   .tile.field             → <div>, sky-blue label, no favicon
+//   .tile.bookmark          → <a>,    with favicon, default link styling
 //
-//   .tile.field    → <div>, no favicon, sky-blue background, rounded
-//   .tile.bookmark → <a>,    with favicon, default link styling
+// Tree mutation is owned by feature plugins (see modules/features/). At
+// render time, render() lets every enabled feature mutate topLevel in
+// place (e.g. features/frequent-sort reorders children within each folder
+// by descending click count), then mounts the resulting tree. Features
+// are expected to express their semantics through tree structure (order,
+// grouping) — not through per-tile styling — so the visual layer stays
+// single-vocabulary.
 //
 // Folder sections hold a flat flex stream of tiles: the folder's own
 // label, then its URLs, and any subfolder's label + URLs (recursively,
@@ -17,19 +20,25 @@
 // on the icon.
 // ============================================================================
 
+import { applyToTree } from "./features/index.js";
+
 /**
  * Mount the bookmark tree into `root`.
  * @param {HTMLElement} root
  * @param {Array} topLevel - children of the bookmarks root node
  */
-export function render(root, topLevel) {
+export async function render(root, topLevel) {
+  // Features run first — each enabled feature mutates `topLevel` in place
+  // (e.g. reorder .children within folders). After this returns the tree
+  // is the final shape we mount.
+  await applyToTree(topLevel);
   root.replaceChildren(...topLevel.map(renderTopSection));
 }
 
 /**
  * A top-level container (Bookmarks Bar / Other / Mobile). The h1 title is
- * followed by each child rendered as either a tile (for URLs) or a
- * folder section (for folders).
+ * followed by each child rendered as either a tile (for URLs) or a folder
+ * section (for folders).
  */
 function renderTopSection(node) {
   const section = document.createElement("section");
@@ -50,10 +59,10 @@ function renderTopSection(node) {
 }
 
 /**
- * One folder card. Walks children depth-first, source-order: the folder's
- * own label first, then each URL, recursing one level deeper for any
- * subfolder. Subfolder labels are emitted as ordinary field tiles — no
- * nested boxes.
+ * One folder card. Walks children in their (possibly feature-reordered)
+ * order: the folder's own label first, then each URL, recursing one
+ * level deeper for any subfolder. Subfolder labels are emitted as
+ * ordinary field tiles — no nested boxes.
  */
 function renderFolderSection(folder) {
   const section = document.createElement("div");
@@ -74,9 +83,7 @@ function renderFolderSection(folder) {
 /**
  * Build one tile. `clickable: true` → <a class="tile bookmark">,
  * `clickable: false` → <div class="tile field">. Same DOM shape, only the
- * tag and the icon differ — visual distinction is purely CSS. `level`
- * is threaded down to makeIcon() so a numeric badge can be drawn on
- * folder icons at depth > 0.
+ * tag and the icon differ — visual distinction is purely CSS.
  */
 function renderTile(node, clickable, level = 0) {
   const tag = clickable ? "a" : "div";
