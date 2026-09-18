@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createFeatureRuntime } from "../modules/features/runtime.js";
 import * as search from "../modules/features/search/index.js";
+import { quickSelect, keyboardSwitch } from "../modules/features/search/options.js";
 import * as frequentSort from "../modules/features/frequent-sort/index.js";
 import * as tracker from "../modules/features/frequent-sort/usage-tracker.js";
 import { makeQuery, indexItems, findMatches } from "../modules/features/search/match.js";
@@ -54,6 +55,9 @@ class Element {
     return this.parent?.closest(selector) || null;
   }
   focus() { document.activeElement = this; }
+  select() { this.selectionStart = 0; this.selectionEnd = this.value.length; }
+  click() { this.clickCount = (this.clickCount || 0) + 1; }
+  scrollIntoView() { this.scrolled = true; }
 }
 
 const sleep = (ms = 100) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -140,6 +144,138 @@ export async function runFeatureTests({ test, section, storage }) {
   });
 
   section("feature lifecycle and rendering boundaries");
+  await test("quick selection skips folders, switches, opens fresh results and obeys saved toggles", async () => {
+    storage.clear();
+    const host = installDOM();
+    const runtime = createFeatureRuntime([search]);
+    const root = new Element("main");
+    const press = (key, overrides = {}) => {
+      let prevented = false;
+      document.emit("keydown", { key, preventDefault() { prevented = true; }, ...overrides });
+      return prevented;
+    };
+    const selected = () => descendants(root).filter((el) => el.classList.contains("tile-search-selected"));
+    try {
+      await runtime.init(host);
+      assert.deepEqual(runtime.listFeatures().map((feature) => feature.id), ["search"], "search settings are not registered as separate features");
+      runtime.afterRender(render(root, [{ title: "栏", children: [
+        ...Array.from({ length: 6 }, (_, i) => ({ title: "github", children: [{ id: `b${i}`, title: `github${i}`, url: `https://github${i}.test/` }] })),
+        { title: "工具", children: [{ id: "other", title: "zzzz", url: "https://zzzz.test/" }] },
+      ] }]));
+      const input = descendants(host.controlsSlot).find((el) => el.tagName === "INPUT");
+      await type(input, "github");
+      const links = descendants(root).filter((el) => el.tagName === "A");
+      assert.equal(links.filter((el) => el.classList.contains("tile-search-hit")).length, 5, "folders cannot displace bookmark candidates");
+      assert.deepEqual(selected(), [links[0]]);
+      assert.equal(press("Tab", { shiftKey: true }), true);
+      assert.deepEqual(selected(), [links[4]]);
+      assert.equal(links[4].scrolled, true);
+      press("Tab");
+      assert.deepEqual(selected(), [links[0]]);
+      press("Tab");
+      press("Enter");
+      assert.equal(links[1].clickCount, 1);
+      press("Enter", { repeat: true });
+      assert.equal(links[1].clickCount, 1);
+      assert.equal(press("ArrowDown"), false);
+      assert.equal(press("Tab", { ctrlKey: true }), false);
+      assert.equal(press("Escape"), true);
+      assert.equal(input.value, "");
+      assert.equal(press("Tab"), false);
+      assert.equal(press("Tab", { shiftKey: true }), false);
+      input.value = "zzzz"; input.emit("input");
+      press("Enter");
+      assert.equal(links[6].clickCount, 1, "Enter flushes pending query");
+      input.emit("compositionstart");
+      await type(input, "git'hub", true);
+      assert.deepEqual(selected(), [links[0]], "IME pre-edit still previews the best bookmark");
+      const hint = descendants(host.controlsSlot).find((el) => el.className === "search-hint");
+      assert.match(hint.textContent, /确认文字后/);
+      assert.equal(press("Enter"), false);
+      assert.equal(press("Tab"), false);
+      assert.equal(press("Tab", { shiftKey: true }), false);
+      assert.equal(links[0].clickCount, undefined, "IME confirmation must not open the preview");
+      assert.equal(links[6].clickCount, 1);
+      input.value = "github";
+      input.emit("compositionend");
+      assert.equal(press("Enter", { keyCode: 229 }), false);
+      assert.equal(press("Enter"), true, "a separate Enter opens the committed best result");
+      assert.equal(links[0].clickCount, 1);
+      await type(input, "github");
+      await runtime.setEnabled(keyboardSwitch.id, false);
+      assert.equal(press("Tab"), false);
+      assert.equal(press("Tab", { shiftKey: true }), false);
+      assert.equal(press("Enter"), true);
+      assert.equal(storage.get(`feature.${keyboardSwitch.id}.enabled`), false);
+      await runtime.setEnabled(quickSelect.id, false);
+      assert.deepEqual(selected(), []);
+      assert.equal(press("Enter"), false);
+      await runtime.setEnabled(quickSelect.id, true);
+      assert.deepEqual(selected(), [links[0]]);
+      host.controlsElement.focus();
+      assert.equal(press("Enter"), false);
+      input.focus();
+      await type(input, "☃");
+      assert.deepEqual(selected(), []);
+      assert.equal(press("Enter"), false);
+      await type(input, "github");
+      await runtime.setEnabled("search", false);
+      assert.deepEqual(selected(), []);
+      assert.equal(runtime.isEnabled(quickSelect.id), true, "parent disable preserves child preferences");
+      assert.equal(runtime.isEnabled(keyboardSwitch.id), false);
+      assert.equal(press("Enter"), false);
+      await runtime.setEnabled("search", true);
+      assert.deepEqual(selected(), []);
+      const restoredInput = descendants(host.controlsSlot).find((el) => el.tagName === "INPUT");
+      await type(restoredInput, "github");
+      assert.deepEqual(selected(), [links[0]], "re-enabling parent restores quick selection");
+    } finally { await runtime.dispose(); }
+    const restored = createFeatureRuntime([search]);
+    try {
+      await restored.init(installDOM());
+      assert.equal(restored.isEnabled(keyboardSwitch.id), false);
+      assert.equal(restored.isEnabled(quickSelect.id), true);
+    } finally { await restored.dispose(); }
+  });
+  await test("Find shortcut selects bookmark search only while the feature is enabled", async () => {
+    storage.clear();
+    const host = installDOM();
+    const runtime = createFeatureRuntime([search]);
+    const press = (overrides = {}) => {
+      let prevented = false;
+      document.emit("keydown", { key: "f", ctrlKey: true, preventDefault() { prevented = true; }, ...overrides });
+      return prevented;
+    };
+    try {
+      await runtime.init(host);
+      const input = descendants(host.controlsSlot).find((el) => el.tagName === "INPUT");
+      input.value = "微信读书";
+      for (const modifiers of [{}, { ctrlKey: false, metaKey: true, key: "F" }]) {
+        host.controlsElement.focus();
+        assert.equal(press(modifiers), true);
+        assert.equal(document.activeElement, input);
+        assert.equal(input.value, "微信读书");
+        assert.equal(input.selectionStart, 0);
+        assert.equal(input.selectionEnd, input.value.length);
+      }
+      for (const modifiers of [{ ctrlKey: false }, { altKey: true }, { shiftKey: true }, { key: "g" }, { isComposing: true }, { defaultPrevented: true }]) {
+        host.controlsElement.focus();
+        assert.equal(press(modifiers), false);
+        assert.equal(document.activeElement, host.controlsElement);
+      }
+      input.emit("compositionstart");
+      assert.equal(press(), false);
+      input.emit("compositionend");
+      await runtime.setEnabled("search", false);
+      assert.equal(press(), false);
+      assert.equal(document.listeners.get("keydown").size, 0);
+      await runtime.setEnabled("search", true);
+      assert.equal(press(), true);
+      assert.equal(document.listeners.get("keydown").size, 1);
+    } finally { await runtime.dispose(); }
+    assert.equal(press(), false);
+    assert.equal(document.listeners.get("keydown").size, 0);
+  });
   await test("typing updates existing DOM only; host rerender reuses query and metadata stays clean", async () => {
     storage.clear();
     const host = installDOM();
@@ -345,7 +481,7 @@ export async function runFeatureTests({ test, section, storage }) {
     const root = new Element();
     const items = render(root, [{ title: "输入", children: [] }]);
     notify(items);
-    const input = host.controlsSlot.children[0];
+    const input = descendants(host.controlsSlot).find((el) => el.tagName === "INPUT");
     input.emit("compositionstart");
     await type(input, "SHU'RU", true);
     assert.ok(items[0].element.classList.contains("tile-search-hit"));

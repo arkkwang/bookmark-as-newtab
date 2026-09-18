@@ -18,12 +18,12 @@ export function indexItems(items) {
   });
 }
 
-export function findMatches(index, query) {
+export function findMatches(index, query, limit = 5) {
   if (!query.phonetic) return [];
   return index.map(({ item, haystack }) => ({ item, score: matchScore(query.phonetic, haystack) }))
     .filter((match) => match.score > 0)
     .sort((a, b) => b.score - a.score)
-    .slice(0, 5)
+    .slice(0, limit)
     .map((match) => ({ ...match, range: findLongestMatchInTitle(match.item.node.title || "", query.text) }));
 }
 

@@ -1,4 +1,5 @@
 /* Search shares the host interaction palette; matching never moves tiles. */
+.search-control { position: relative; min-width: 0; }
 .search-input {
   appearance: none;
   -webkit-appearance: none;
@@ -39,6 +40,31 @@ mark.search-hit {
 .tile-search-hit .tile-label { color: var(--accent-text); }
 .tile.bookmark.tile-search-hit:hover { background: var(--accent-hover); }
 .tile.field.tile-search-hit > .tile-label { background: var(--accent-mark); }
+.tile.bookmark.tile-search-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  background: var(--accent-hover);
+}
+.tile.bookmark.tile-search-selected::after {
+  content: "↵";
+  color: var(--accent-text);
+  margin-left: 4px;
+  flex-shrink: 0;
+}
+.search-hint {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  right: 0;
+  display: block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.search-hint:empty { display: none; }
 @media (max-width: 720px) {
   .search-input { width: min(260px, calc(100vw - 168px)); }
 }
