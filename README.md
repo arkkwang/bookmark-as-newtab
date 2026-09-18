@@ -37,15 +37,15 @@ Reload after editing any file: hit the refresh icon on the extension card.
 └────────────────────────────────────────────┘
 ```
 
-Top-right of the page: a column slider (drag to fix count, click the number
-to return to auto) and a ⚙ button that opens the feature settings popover.
+Top-right of the page: bookmark search and a ⚙ button for **页面设置**.
+The panel groups layout, frequency sorting, and search with its child settings.
 
 ## Files
 
 ```
 bookmark-newtab/
 ├── manifest.json               MV3 manifest, permissions: bookmarks + favicon + storage + tabs
-├── newtab.html                 top-right controls (column slider + ⚙ + popover) + #app mount
+├── newtab.html                 search slot + ⚙ page settings (including layout) + #app mount
 ├── style.css                   shared layout, controls and palette variables at :root
 ├── main.js                     host wiring: feature setup, refresh and click notifications
 ├── modules/
@@ -86,7 +86,7 @@ its thumb all read the same variables.
 
 ## Column slider
 
-Top-right of the page: drag the slider to set a fixed column count (persisted
+Inside ⚙ → 布局: drag the slider to set a fixed column count (persisted
 across restarts under `manualColumnCount` in `chrome.storage.local`); click
 the number to return to the automatic column formula — the number then shows
 the auto-computed count and the slider thumb jumps to match. Mechanism and
@@ -96,9 +96,13 @@ revision `docs/decisions/2026-09-06-quiet-column-controls.md`.
 
 ## Features
 
-Click the ⚙ button to open the settings popover. Each feature shows up as
-a row with a checkbox, name, short description, and (if it has persistent
-state to clear) a 重置 button.
+Click ⚙ to open page settings. Layout is a built-in page setting, not a feature.
+Each registered feature automatically gets its own section with its main
+checkbox, description and optional 重置 button. A feature may export `settings`
+to declare subordinate switches; search owns quick opening, Tab switching and
+the experimental browser shortcut. They are not separately registered features.
+Turning off the parent disables its child controls and disposes their effects,
+while retaining their saved choices. Existing storage keys remain unchanged.
 
 **按使用频率排序** — within each folder, bookmarks clicked ≥ 3 times in the
 last 7 days are sorted to the front, descending by click count. Others
@@ -114,7 +118,7 @@ Input is converted to toneless pinyin and lowercase, including mixed input
 (`MAI克风` → `maikefeng`, `wx读书` → `wxdushu`). Matching text is also lowercased.
 Homophones therefore have the same phonetic query. Original input is retained
 only for inline highlighting of the actual title characters.
-The five highest positive scores are highlighted in place, with
+The five highest positive bookmark scores and up to five folder matches are highlighted in place, with
 tree order breaking ties; search does not hide or reorder bookmarks. Actual
 title substrings receive inline marks; pinyin-only hits use the tile background.
 The pinyin index is built from each committed view. Typing only updates existing
@@ -123,6 +127,67 @@ bookmark anchors. A host refresh reapplies the current query to the new view.
 IME pre-edit text is searched live with separators removed (`shu'ru` → `shuru`),
 then updated when Chinese text is committed. Ordinary punctuation is preserved. Toggle off in ⚙ to
 remove the input and highlights.
+
+While focus is inside the page, Ctrl+F (Cmd+F on macOS) focuses the bookmark
+search and selects its current text instead of opening browser Find. Disabling
+search restores the browser shortcut. Shortcuts from the address bar or browser
+UI remain under browser control.
+
+**搜索快速打开** — enabled by default; gives the best matching bookmark an
+outline and ↵ marker. Enter from the search input opens it in a new tab through
+the usual bookmark link path. Folders stay highlighted but never enter the
+selection or consume bookmark candidate slots. Editing the query selects the
+new best match, including live IME pre-edit text. While composing, the selected
+bookmark remains visible but Enter and Tab stay with the input method; after
+committing text, a separate Enter opens the bookmark.
+
+**搜索 Tab 切换** — enabled by default; while quick opening is enabled,
+Tab / Shift+Tab in the search input cycle forward/backward through the five
+bookmark candidates in score order and scroll the selected one into view.
+Escape clears the search, restoring normal Tab focus navigation. Tab also keeps
+its default behavior with no bookmark candidates or when switching is disabled.
+Both switches are saved independently in ⚙. Disabling search suspends both
+behaviors; disabling quick opening also suspends Tab switching.
+
+### Experimental Ctrl+F from the address bar
+
+The **免点击 Ctrl+F（实验）** switch defaults to off. To try it:
+
+1. Reload this extension in `chrome://extensions` after updating the files.
+2. Open a fresh bookmark new tab, then enable **免点击 Ctrl+F（实验）** in ⚙.
+   Keep **搜索书签** enabled too.
+3. Open `chrome://extensions/shortcuts`. Under **Bookmark New Tab**, bind
+   **实验：仅在书签新标签页唤起搜索（请手动绑定 Ctrl+F）** to **Ctrl+F**
+   (Cmd+F on macOS), with scope **In Chrome**. Chrome requires manual assignment
+   for this existing browser shortcut; the manifest deliberately has no default key.
+4. Press Ctrl+T, wait for bookmarks to appear, then press Ctrl+F without clicking
+   the page. Check that typing goes into bookmark search and no native Find opens.
+5. Switch to an ordinary website and check that Ctrl+F still opens native Find.
+   Repeat across two Chrome windows and after switching quickly between tabs.
+
+This is experimental: automated tests verify listener registration and cleanup,
+but real Chrome shortcut fallback and address-bar focus transfer need manual
+validation. No background command listener is installed. The visible bookmark
+page listens only while its tab belongs to the focused window and search is on;
+tab/window/visibility transitions remove the listener before asynchronous checks.
+There can still be a brief race while Chrome delivers those transitions.
+
+To roll back, turn off the experimental switch and remove the Ctrl+F assignment
+in `chrome://extensions/shortcuts`. The existing page-level Ctrl+F remains intact.
+
+While the experiment is enabled, a bottom-right **Ctrl+F 实验诊断** panel
+shows the actual Chrome binding, listener state, received command count and
+focus outcome (diagnostic version 3). After an unsuccessful shortcut attempt,
+copy those lines before clicking into the page. An unbound command needs setup
+in Chrome; a registered listener with zero received commands means delivery
+failed; a received command without page focus isolates the focus-transfer issue.
+
+Version 3 adds a one-time fallback after an explicit shortcut: if page focus
+does not transfer, navigate the same tab to the ordinary extension URL
+`newtab.html?focus-search=1`. This can redraw the page. The current search text
+is restored from tab-local session storage; the destination never retries the
+navigation, preventing a reload loop. The original new-tab opening behavior
+is unchanged. This fallback still needs verification in real Chrome.
 
 Chrome gives new tabs' address bar keyboard focus first. Refreshing the page
 can focus search immediately; clicking non-interactive page space focuses
