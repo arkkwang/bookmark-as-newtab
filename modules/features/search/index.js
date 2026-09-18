@@ -1,11 +1,14 @@
 // Search owns its input, index, and DOM effects. Input never asks the host to render.
 import { makeQuery, indexItems, findMatches } from "./match.js";
 import { options, onOptionsChange, quickSelect, keyboardSwitch } from "./options.js";
+import * as browserShortcut from "./browser-shortcut.js";
+import { connectSearchFocus } from "./browser-shortcut.js";
+import { restoreSearchValue } from "./focus-navigation.js";
 
 export const id = "search";
 export const label = "搜索书签";
 export const defaultEnabled = true;
-export const settings = [quickSelect, keyboardSwitch];
+export const settings = [quickSelect, keyboardSwitch, browserShortcut];
 export const stylesheet = new URL("./style.css", import.meta.url).href;
 export const description = "按标题 / URL / 拼音 / 首字母定位书签和文件夹；命中部分高亮";
 
@@ -19,13 +22,15 @@ export function setup(ctx) {
   input.setAttribute("aria-label", "搜索书签");
   input.spellcheck = false;
   input.autocomplete = "off";
-  let query = makeQuery("");
+  input.value = restoreSearchValue();
+  let query = makeQuery(input.value);
   let index = [];
   let effects = [];
   let timer;
   let composing = false;
   let unsubscribe = () => {};
   let unsubscribeOptions = () => {};
+  let disconnectFocus = () => {};
   let candidates = [];
   let selected = null;
   let pending = false;
@@ -127,6 +132,7 @@ export function setup(ctx) {
     clearTimeout(timer);
     unsubscribe();
     unsubscribeOptions();
+    disconnectFocus();
     document.removeEventListener("click", onPageClick);
     document.removeEventListener("keydown", onKeyDown);
     input.removeEventListener("input", onInput);
@@ -142,6 +148,11 @@ export function setup(ctx) {
     ctx.controlsSlot.appendChild(control);
     control.appendChild(input);
     control.appendChild(hint);
+    disconnectFocus = connectSearchFocus(() => {
+      input.focus({ preventScroll: true });
+      input.select();
+      return input.value;
+    });
     unsubscribeOptions = onOptionsChange(updateHighlights);
     input.addEventListener("input", onInput);
     input.addEventListener("compositionstart", onCompositionStart);

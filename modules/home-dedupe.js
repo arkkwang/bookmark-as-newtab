@@ -30,6 +30,8 @@ const HOME_URL = chrome.runtime.getURL("newtab.html");
 // Chrome version. Matching all three is safe: a tab parked at any of these
 // URLs while our page runs is exactly a home tab.
 function isHomeUrl(url) {
+  // The experimental search-focus fallback uses this same page with a query.
+  url = typeof url === "string" ? url.split(/[?#]/, 1)[0] : url;
   return (
     url === HOME_URL ||
     url === "chrome://newtab/" ||

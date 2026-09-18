@@ -2,6 +2,11 @@
   "manifest_version": 3,
   "name": "Bookmark New Tab",
   "version": "1.0.0",
+  "commands": {
+    "focus-bookmark-search": {
+      "description": "实验：仅在书签新标签页唤起搜索（请手动绑定 Ctrl+F）"
+    }
+  },
   "description": "把书签直接展示为新标签页导航。Folders become labeled sections, bookmarks tile below.",
   "chrome_url_overrides": {
     "newtab": "newtab.html"

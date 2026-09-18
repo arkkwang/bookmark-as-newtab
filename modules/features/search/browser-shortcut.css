@@ -1,0 +1,23 @@
+/* Visible only while the experimental feature is enabled. */
+.browser-shortcut-diagnostic {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  max-width: min(440px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--text);
+  box-shadow: 0 2px 12px #0002;
+  font-size: 12px;
+  z-index: 101;
+}
+.browser-shortcut-diagnostic summary { cursor: pointer; }
+.browser-shortcut-diagnostic pre {
+  margin: 8px 0 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
