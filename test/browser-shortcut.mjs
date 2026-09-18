@@ -16,18 +16,14 @@ let own = { id: 1, windowId: 10 };
 let foreground = { id: 10, focused: true };
 let active = [{ id: 1 }];
 let query = async () => active;
-let shortcut = "Ctrl+F";
 globalThis.chrome = {
   runtime: { getURL: (path) => `chrome-extension://test/${path}` },
-  commands: { onCommand: command, getAll: async () => [{ name: "focus-bookmark-search", shortcut }] },
+  commands: { onCommand: command },
   tabs: { getCurrent: async () => own, query: (...args) => query(...args), onActivated: activated, onUpdated: updated },
   windows: { getLastFocused: async () => foreground, onFocusChanged: windowChanged },
 };
-function element() {
-  return { children: [], appendChild(child) { this.children.push(child); }, remove() { this.removed = true; } };
-}
 globalThis.document = Object.assign(new EventTarget(), {
-  visibilityState: "visible", hasFocus: () => true, createElement: element,
+  visibilityState: "visible", hasFocus: () => true,
 });
 let focused = 0, raised = 0;
 const navigations = [];
@@ -46,24 +42,17 @@ globalThis.window = { focus: () => raised++ };
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 assert.equal(defaultEnabled, false);
 const offFocus = connectSearchFocus(() => { focused++; return "微信读书"; });
-const controlsSlot = element();
-const dispose = setup({ controlsSlot });
-const panel = controlsSlot.children[0];
-const status = panel.children[1];
+const dispose = setup();
 await flush();
-assert.match(status.textContent, /绑定：Ctrl\+F/);
-assert.match(status.textContent, /已注册/);
 assert.equal(command.listeners.size, 1, "foreground bookmark page registers a command listener");
 await command.emit("focus-bookmark-search", { id: 1 });
 assert.equal(focused, 1);
 await command.emit("focus-bookmark-search");
 assert.equal(focused, 2, "optional tab argument must not prevent focusing");
 await new Promise((resolve) => setTimeout(resolve, 10));
-assert.match(status.textContent, /页面已获得焦点/);
 document.hasFocus = () => false;
 await command.emit("focus-bookmark-search", { id: 1 });
 await new Promise((resolve) => setTimeout(resolve, 10));
-assert.match(status.textContent, /正在转到普通扩展页/);
 assert.deepEqual(navigations, ["chrome-extension://test/newtab.html?focus-search=1"]);
 assert.equal(restoreSearchValue(), "微信读书");
 assert.equal(restoreSearchValue(), "", "pending search is consumed only once");
@@ -92,11 +81,9 @@ foreground.focused = true;
 await windowChanged.emit();
 assert.equal(command.listeners.size, 1);
 document.visibilityState = "hidden";
-shortcut = "";
 document.dispatchEvent(new Event("visibilitychange"));
 assert.equal(command.listeners.size, 0);
 await flush();
-assert.match(status.textContent, /未绑定/);
 document.visibilityState = "visible";
 document.dispatchEvent(new Event("visibilitychange"));
 await flush();
@@ -125,8 +112,7 @@ await command.emit("focus-bookmark-search", { id: 1 });
 dispose();
 await new Promise((resolve) => setTimeout(resolve, 10));
 assert.equal(navigations.length, 1, "disposing cancels pending focus fallback");
-assert.equal(panel.removed, true);
 assert.equal(command.listeners.size, 0);
 assert.equal(activated.listeners.size + updated.listeners.size + windowChanged.listeners.size, 0);
 offAgain();
-console.log("PASS — experimental shortcut lifecycle, tab/window scope, stale queries and cleanup");
+console.log("PASS — shortcut lifecycle, tab/window scope, stale queries and cleanup");

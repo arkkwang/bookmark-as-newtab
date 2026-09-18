@@ -100,7 +100,7 @@ Click ⚙ to open page settings. Layout is a built-in page setting, not a featur
 Each registered feature automatically gets its own section with its main
 checkbox, description and optional 重置 button. A feature may export `settings`
 to declare subordinate switches; search owns quick opening, Tab switching and
-the experimental browser shortcut. They are not separately registered features.
+the browser shortcut. They are not separately registered features.
 Turning off the parent disables its child controls and disposes their effects,
 while retaining their saved choices. Existing storage keys remain unchanged.
 
@@ -149,15 +149,15 @@ its default behavior with no bookmark candidates or when switching is disabled.
 Both switches are saved independently in ⚙. Disabling search suspends both
 behaviors; disabling quick opening also suspends Tab switching.
 
-### Experimental Ctrl+F from the address bar
+### Ctrl+F from the address bar
 
-The **免点击 Ctrl+F（实验）** switch defaults to off. To try it:
+The **免点击 Ctrl+F** switch defaults to off. To try it:
 
 1. Reload this extension in `chrome://extensions` after updating the files.
-2. Open a fresh bookmark new tab, then enable **免点击 Ctrl+F（实验）** in ⚙.
+2. Open a fresh bookmark new tab, then enable **免点击 Ctrl+F** in ⚙.
    Keep **搜索书签** enabled too.
 3. Open `chrome://extensions/shortcuts`. Under **Bookmark New Tab**, bind
-   **实验：仅在书签新标签页唤起搜索（请手动绑定 Ctrl+F）** to **Ctrl+F**
+   **仅在书签新标签页唤起搜索（请手动绑定 Ctrl+F）** to **Ctrl+F**
    (Cmd+F on macOS), with scope **In Chrome**. Chrome requires manual assignment
    for this existing browser shortcut; the manifest deliberately has no default key.
 4. Press Ctrl+T, wait for bookmarks to appear, then press Ctrl+F without clicking
@@ -165,25 +165,18 @@ The **免点击 Ctrl+F（实验）** switch defaults to off. To try it:
 5. Switch to an ordinary website and check that Ctrl+F still opens native Find.
    Repeat across two Chrome windows and after switching quickly between tabs.
 
-This is experimental: automated tests verify listener registration and cleanup,
-but real Chrome shortcut fallback and address-bar focus transfer need manual
-validation. No background command listener is installed. The visible bookmark
-page listens only while its tab belongs to the focused window and search is on;
+Automated tests verify listener registration and cleanup, but real Chrome
+shortcut fallback and address-bar focus transfer still need manual validation.
+No background command listener is installed. The visible bookmark page listens
+only while its tab belongs to the focused window and search is on;
 tab/window/visibility transitions remove the listener before asynchronous checks.
 There can still be a brief race while Chrome delivers those transitions.
 
-To roll back, turn off the experimental switch and remove the Ctrl+F assignment
+To roll back, turn off the switch and remove the Ctrl+F assignment
 in `chrome://extensions/shortcuts`. The existing page-level Ctrl+F remains intact.
 
-While the experiment is enabled, a bottom-right **Ctrl+F 实验诊断** panel
-shows the actual Chrome binding, listener state, received command count and
-focus outcome (diagnostic version 3). After an unsuccessful shortcut attempt,
-copy those lines before clicking into the page. An unbound command needs setup
-in Chrome; a registered listener with zero received commands means delivery
-failed; a received command without page focus isolates the focus-transfer issue.
-
-Version 3 adds a one-time fallback after an explicit shortcut: if page focus
-does not transfer, navigate the same tab to the ordinary extension URL
+A single fallback per explicit shortcut: if page focus does not transfer, the
+page navigates the same tab to the ordinary extension URL
 `newtab.html?focus-search=1`. This can redraw the page. The current search text
 is restored from tab-local session storage; the destination never retries the
 navigation, preventing a reload loop. The original new-tab opening behavior
