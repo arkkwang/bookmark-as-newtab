@@ -1,9 +1,5 @@
-// feature-controls.js — settings popover for the feature registry.
-//
-// ⚙ button (next to .slider-value) opens a popover that lists every
-// registered feature with a checkbox + a 重置 button when the feature
-// exposes clear(). Toggling a feature fires onChange so main.js can
-// re-render the tree.
+// Page settings: layout is static markup; feature sections and their owned
+// settings are generated from the feature registry without a second registry.
 
 import { features } from "./features/index.js";
 
@@ -13,28 +9,50 @@ export function setupFeatureControls({ onChange } = {}) {
   const list = popover?.querySelector(".features-list");
   if (!toggleBtn || !popover || !list) return;
 
-  list.replaceChildren(...features.listFeatures().map((f) => renderFeatureRow(f, onChange)));
+  const refreshers = [];
+  const refresh = () => refreshers.forEach((update) => update());
+  list.replaceChildren(...features.listFeatures().map((feature) => {
+    const section = document.createElement("section");
+    section.className = "settings-section";
+    section.setAttribute("aria-label", feature.label);
+    section.appendChild(renderFeatureRow(feature, onChange, refresh, refreshers));
+    if (feature.settings?.length) {
+      const children = document.createElement("div");
+      children.className = "feature-settings";
+      for (const setting of feature.settings) {
+        children.appendChild(renderFeatureRow(setting, onChange, refresh, refreshers, feature.id));
+      }
+      section.appendChild(children);
+    }
+    return section;
+  }));
+  refresh();
+
+  const setOpen = (open) => {
+    popover.hidden = !open;
+    toggleBtn.setAttribute("aria-expanded", String(open));
+  };
 
   toggleBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    popover.hidden = !popover.hidden;
+    setOpen(popover.hidden);
   });
 
   document.addEventListener("click", (e) => {
     if (popover.hidden) return;
     if (popover.contains(e.target)) return;
-    popover.hidden = true;
+    setOpen(false);
   });
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !popover.hidden) {
-      popover.hidden = true;
+      setOpen(false);
       toggleBtn.focus();
     }
   });
 }
 
-function renderFeatureRow(feature, onChange) {
+function renderFeatureRow(feature, onChange, refresh, refreshers, parentId) {
   const row = document.createElement("div");
   row.className = "feature-row";
 
@@ -44,14 +62,24 @@ function renderFeatureRow(feature, onChange) {
   const checkbox = document.createElement("input");
   checkbox.type = "checkbox";
   checkbox.checked = features.isEnabled(feature.id);
+  let pending = false;
+  refreshers.push(() => {
+    checkbox.checked = features.isEnabled(feature.id);
+    checkbox.disabled = pending || !!(parentId && !features.isEnabled(parentId)) || !!(feature.requires && !features.isEnabled(feature.requires));
+    row.classList.toggle("is-disabled", checkbox.disabled);
+  });
   checkbox.addEventListener("change", async () => {
+    const requested = checkbox.checked;
+    pending = true;
+    checkbox.disabled = true;
     try {
-      const needsRender = await features.setEnabled(feature.id, checkbox.checked);
-      checkbox.checked = features.isEnabled(feature.id);
+      const needsRender = await features.setEnabled(feature.id, requested);
       if (needsRender) await onChange?.();
     } catch {
-      checkbox.checked = features.isEnabled(feature.id);
-      return;
+      // Restore saved state if setup or persistence failed.
+    } finally {
+      pending = false;
+      refresh();
     }
   });
   labelWrap.appendChild(checkbox);

@@ -8,29 +8,30 @@
 </head>
 <body>
   <div class="controls" role="group" aria-label="页面控制">
-    <input
-      type="range"
-      class="slider"
-      step="1"
-      aria-label="每行列数">
-    <!-- A text-like button: the visible digit (auto count or manual choice)
-         is the accessible name; the title carries the reset hint. -->
-    <button
-      class="slider-value"
-      type="button"
-      title="点击恢复自动列数">–</button>
     <div class="feature-controls-slot"></div>
     <button
       class="features-toggle"
       type="button"
-      aria-label="特性设置"
-      title="特性设置">⚙</button>
+      aria-label="页面设置"
+      aria-expanded="false"
+      aria-controls="page-settings"
+      title="页面设置">⚙</button>
     <!-- Popover lives inside .controls so its position follows .controls
          automatically via CSS (position: absolute; top: 100%; right: 0).
          Adding another control to .controls does not require adjusting
          the popover offset. Still outside #app so re-rendering the
          bookmark tree does not destroy an open popover. -->
-    <div class="features-popover" hidden role="dialog" aria-label="特性设置">
+    <div id="page-settings" class="features-popover" hidden role="dialog" aria-label="页面设置">
+      <h2 class="settings-title">页面设置</h2>
+      <section class="settings-section layout-settings" aria-labelledby="layout-heading">
+        <h3 id="layout-heading" class="settings-heading">布局</h3>
+        <div class="column-setting">
+          <label for="column-count">每行列数</label>
+          <input id="column-count" type="range" class="slider" step="1" aria-describedby="column-help">
+          <button class="slider-value" type="button" title="点击恢复自动列数">–</button>
+        </div>
+        <p id="column-help" class="settings-help">拖动调整，点击数字恢复自动</p>
+      </section>
       <div class="features-list"></div>
     </div>
   </div>

@@ -251,12 +251,14 @@ h1 {
   top: 100%;
   right: 0;
   margin-top: 6px;
-  width: 280px;
+  width: 330px;
   max-width: calc(100vw - 2 * var(--page-pad-x));
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: var(--radius-card);
   padding: 6px;
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
   z-index: 101;
   box-shadow: 0 8px 30px rgba(38, 51, 75, 0.08);
 }
@@ -270,6 +272,16 @@ h1 {
   flex-direction: column;
   gap: 2px;
 }
+
+.settings-title { margin: 8px 12px 12px; font-size: 14px; font-weight: 600; }
+.settings-section { padding: 10px 4px; border-top: 1px solid var(--card-border); }
+.settings-heading { margin: 0 8px 10px; font-size: 13px; font-weight: 600; }
+.column-setting { display: flex; align-items: center; gap: 12px; margin: 0 8px; font-size: 12px; }
+.column-setting .slider { flex: 1; min-width: 0; }
+.settings-help { margin: 6px 8px 0; font-size: 11px; color: var(--text-muted); }
+.feature-settings { margin: 6px 0 0 18px; padding-left: 6px; border-left: 1px solid var(--card-border); }
+.feature-row.is-disabled { opacity: 0.5; }
+.feature-row.is-disabled label, .feature-row.is-disabled input { cursor: default; }
 
 .feature-row {
   display: flex;

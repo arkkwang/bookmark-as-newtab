@@ -3,6 +3,8 @@
 // the runtime removes them even if setup fails. Features clean up their own
 // listeners/timers on setup failure and in dispose().
 export function createFeatureRuntime(features) {
+  const definitions = features.flatMap((feature) => [feature, ...(feature.settings || [])]);
+  const owners = new Map(features.flatMap((feature) => (feature.settings || []).map((setting) => [setting.id, feature.id])));
   const enabled = new Map();
   const active = new Map();
   let host = null;
@@ -16,6 +18,7 @@ export function createFeatureRuntime(features) {
   };
 
   async function release(scope) {
+    for (const child of scope.settings.values()) await release(child);
     try { await scope.dispose?.(); }
     catch (error) { console.error("features: dispose failed", error); }
     finally {
@@ -28,7 +31,7 @@ export function createFeatureRuntime(features) {
   }
 
   async function prepare(feature) {
-    const scope = { before: new Set(), after: new Set(), click: new Set(), slot: document.createElement("div") };
+    const scope = { settings: new Map(), before: new Set(), after: new Set(), click: new Set(), slot: document.createElement("div") };
     scope.slot.className = "feature-slot";
     const subscribe = (listeners) => (callback) => {
       listeners.add(callback);
@@ -49,6 +52,9 @@ export function createFeatureRuntime(features) {
         onAfterRender: subscribe(scope.after),
         onBookmarkClick: subscribe(scope.click),
       });
+      for (const setting of feature.settings || []) {
+        if (enabled.get(setting.id)) scope.settings.set(setting.id, await prepare(setting));
+      }
       return scope;
     } catch (error) {
       await release(scope);
@@ -71,8 +77,11 @@ export function createFeatureRuntime(features) {
         if (host) throw new Error("Feature runtime is already initialized");
         host = context;
         let stored = {};
-        try { stored = await chrome.storage.local.get(features.map(key)); }
+        try { stored = await chrome.storage.local.get(definitions.map(key)); }
         catch (error) { console.warn("features: using default settings", error); }
+        for (const definition of definitions) {
+          enabled.set(definition.id, stored[key(definition)] === undefined ? !!definition.defaultEnabled : !!stored[key(definition)]);
+        }
         for (const feature of features) {
           const value = stored[key(feature)] === undefined ? !!feature.defaultEnabled : !!stored[key(feature)];
           enabled.set(feature.id, false);
@@ -88,8 +97,21 @@ export function createFeatureRuntime(features) {
     },
     setEnabled(id, value) {
       return enqueue(async () => {
-        const feature = features.find((candidate) => candidate.id === id);
+        const feature = definitions.find((candidate) => candidate.id === id);
         if (!feature || !host || enabled.get(id) === !!value) return false;
+        const owner = owners.get(id);
+        if (owner) {
+          const parent = active.get(owner);
+          const next = value && parent ? await prepare(feature) : null;
+          try { await chrome.storage.local.set({ [key(feature)]: !!value }); }
+          catch (error) { if (next) await release(next); throw error; }
+          enabled.set(id, !!value);
+          const previous = parent?.settings.get(id);
+          if (previous) await release(previous);
+          parent?.settings.delete(id);
+          if (next) parent.settings.set(id, next);
+          return false;
+        }
         // Stage setup before committing the preference. Failure leaves the
         // previous enabled state intact; queued transitions cannot overlap.
         const previous = active.get(id);

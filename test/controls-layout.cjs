@@ -33,6 +33,7 @@ const { chromium } = require('playwright');
     });
     await page.goto('http://bookmark.test/newtab.html');
     await page.waitForSelector('.bookmark');
+    await page.getByRole('button', { name: '页面设置' }).click();
     const samples = [];
     for (const columns of [5, 6, 7, 8, 7, 6, 5, 9, 10, 16]) {
       await page.locator('.slider').fill(String(columns));
