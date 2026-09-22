@@ -24,6 +24,15 @@ globalThis.chrome = {
       async remove(key) { if (typeof key === "string") storage.delete(key); },
     },
   },
+  runtime: {
+    id: "test-extension-id",
+    getURL(p) { return `chrome-extension://test-extension-id/${p}`; },
+  },
+  tabs: {
+    async getCurrent() { return null; },
+    async query() { return []; },
+    async remove() {},
+  },
 };
 
 const failures = [];
@@ -284,6 +293,98 @@ await test("clearClickHistory empties storage", async () => {
   await usageTracker.clearClickHistory();
   const counts = await usageTracker.getClickCountsInWindow();
   assert.equal(counts.size, 0);
+});
+
+// ============================================================================
+// 4. single-home-tab dedupeHomeTabs()
+// ============================================================================
+section("single-home-tab dedupeHomeTabs()");
+const singleHomeTab = await import(projUrl("modules/features/single-home-tab/index.js"));
+const HOME_URL = "chrome-extension://test-extension-id/newtab.html";
+
+function makeTabs() {
+  const state = { current: null, all: [], removed: [], removeShouldThrow: false };
+  chrome.tabs = {
+    async getCurrent() { return state.current; },
+    async query() { return state.all; },
+    async remove(id) {
+      state.removed.push(id);
+      if (state.removeShouldThrow) throw new Error("already closed");
+    },
+  };
+  return state;
+}
+
+await test("removes same-window home duplicates, leaves others", async () => {
+  const tabs = makeTabs();
+  tabs.current = { id: 1, windowId: 1 };
+  tabs.all = [
+    { id: 1, windowId: 1, url: HOME_URL },                       // self
+    { id: 2, windowId: 1, url: HOME_URL },                       // same window, home → close
+    { id: 3, windowId: 2, url: HOME_URL },                       // other window, home → leave
+    { id: 4, windowId: 1, url: "https://other.example/page" },   // same window, not home → leave
+    { id: 5, windowId: 1, url: "chrome://newtab/" },             // same window, alias → close
+  ];
+  await singleHomeTab.dedupeHomeTabs();
+  assert.deepEqual(tabs.removed, [2, 5]);
+});
+
+await test("chrome://new-tab-page/ alias is treated as home", async () => {
+  const tabs = makeTabs();
+  tabs.current = { id: 1, windowId: 1 };
+  tabs.all = [{ id: 2, windowId: 1, url: "chrome://new-tab-page/" }];
+  await singleHomeTab.dedupeHomeTabs();
+  assert.deepEqual(tabs.removed, [2]);
+});
+
+await test("non-home same-window urls are untouched", async () => {
+  const tabs = makeTabs();
+  tabs.current = { id: 1, windowId: 1 };
+  tabs.all = [
+    { id: 2, windowId: 1, url: "https://example.com/" },
+    { id: 3, windowId: 1, url: "chrome://settings" },
+  ];
+  await singleHomeTab.dedupeHomeTabs();
+  assert.deepEqual(tabs.removed, []);
+});
+
+await test("empty query is a no-op", async () => {
+  const tabs = makeTabs();
+  tabs.current = { id: 1, windowId: 1 };
+  tabs.all = [];
+  await singleHomeTab.dedupeHomeTabs();
+  assert.deepEqual(tabs.removed, []);
+});
+
+await test("getCurrent returning null skips remove", async () => {
+  const tabs = makeTabs();
+  tabs.current = null;
+  tabs.all = [{ id: 2, windowId: 1, url: HOME_URL }];
+  await singleHomeTab.dedupeHomeTabs();
+  assert.deepEqual(tabs.removed, []);
+});
+
+await test("chrome.tabs.remove rejecting is swallowed", async () => {
+  const tabs = makeTabs();
+  tabs.current = { id: 1, windowId: 1 };
+  tabs.all = [
+    { id: 2, windowId: 1, url: HOME_URL },
+    { id: 3, windowId: 1, url: HOME_URL },
+  ];
+  tabs.removeShouldThrow = true;
+  await singleHomeTab.dedupeHomeTabs();
+  assert.deepEqual(tabs.removed, [2, 3]);
+});
+
+await test("feature exports match the plugin contract", () => {
+  assert.equal(singleHomeTab.id, "single-home-tab");
+  assert.equal(singleHomeTab.defaultEnabled, true);
+  assert.equal(typeof singleHomeTab.label, "string");
+  assert.equal(typeof singleHomeTab.description, "string");
+  assert.equal(typeof singleHomeTab.setup, "function");
+  const dispose = singleHomeTab.setup({});
+  assert.equal(typeof dispose, "function");
+  dispose();
 });
 
 await (await import("./test/features.mjs")).runFeatureTests({ test, section, storage });

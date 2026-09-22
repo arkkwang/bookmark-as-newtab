@@ -25,7 +25,7 @@
 
 修饰键（Ctrl/Cmd/Shift/Alt）和中键一律放行原生行为。
 
-> **与 `home-dedupe.js` 的交互**：点 `https://...` 书签 → 原生 `target="_blank"` 开新 tab → 该 tab 因 `chrome_url_overrides` 加载 `newtab.html` → 触发 `dedupeHomeTabs()` 关闭老 home tab。用户视角是"老 home tab 在背景里被自动关掉，新 home tab 出现在前面"——这是 per-window dedup 的预期行为，不是 home tab 被替换；新 home tab 仍在窗口里，"每窗口一个首页"的承诺没破。详见 `docs/decisions/2026-09-06-single-home-tab.md`。
+> **与 `single-home-tab` Feature 的交互**：点 `https://...` 书签 → 原生 `target="_blank"` 开新 tab → 该 tab 因 `chrome_url_overrides` 加载 `newtab.html` → 该 Feature 的 `setup()` 在新加载中 fire-and-forget 调用 `dedupeHomeTabs()` 关闭老 home tab。用户视角是"老 home tab 在背景里被自动关掉，新 home tab 出现在前面"——这是 per-window dedup 的预期行为，不是 home tab 被替换；新 home tab 仍在窗口里，"每窗口一个首页"的承诺默认始终成立（Feature 默认开启）。详见 `docs/decisions/2026-09-06-single-home-tab.md`。
 
 ## 为什么是这些路径
 
@@ -39,7 +39,7 @@
 
 ## 不需要 `tabs` 权限
 
-`tabs.create` 的基础操作不要求 `tabs` 权限（`tabs` 权限只用于读取敏感 tab 字段，例如 `home-dedupe.js` 里读 `tab.url`）。
+`tabs.create` 的基础操作不要求 `tabs` 权限（`tabs` 权限只用于读取敏感 tab 字段，例如 `single-home-tab` Feature 里读 `tab.url`）。
 
 ## 实现时的简化（与探索方案的差异）
 

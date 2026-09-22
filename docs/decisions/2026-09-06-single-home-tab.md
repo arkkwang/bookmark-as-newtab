@@ -2,15 +2,17 @@
 
 **日期**：2026-09-06（首轮 E2E 失效后修正权限，本文为修正后版本）
 **状态**：已实施，真实 Chrome E2E 验证通过
-**代码**：`modules/home-dedupe.js`（机制完整推理见其头注释）、`main.js`（init 首行 fire-and-forget 调用）
+**代码**：`modules/features/single-home-tab/index.js`（机制完整推理见其头注释）、`modules/features/index.js`（Feature 注册）
 
 ## 决策
 
 **同窗口最多保留一个本页**，跨窗口不打扰（符合 Chrome 每窗口一个首页的原生模型）。触发信号 = `newtab.html` 自身加载——主页键新开、就地导航、Ctrl+T、会话恢复任何路径都以一次加载结束，所以页面自报去重，**无 service worker、无 `tabs.onCreated` URL 猜测、无状态**。
 
+该行为已通过 Feature 协议接入 `single-home-tab` Feature，在 ⚙ 页面设置里以"每窗口单首页"显示并默认开启。关闭后该页不再做去重，多个 home tab 会同时存在；默认状态仍是每窗口仅一个 home tab。
+
 ## 与 `2026-09-04-special-url-navigation.md` 的耦合
 
-`https://...` 书签走原生 `target="_blank"` 开新 tab，而该 tab 因 `chrome_url_overrides` 会再次加载 `newtab.html` → 本 dedupe 触发 → 老 home tab 被关。结果是：**每次点普通书签，老 home tab 在背景里被自动关掉、新 home tab 出现在前面**——用户看不到的副作用，但每窗口仍然只有且只有一个 home tab，"每窗口一个首页"的承诺始终成立。这不是 bug，是新策略下 dedup 的高频触发形态；旧策略（原地替换）下 dedup 只在 Ctrl+T / Home 键 / 会话恢复时触发。
+`https://...` 书签走原生 `target="_blank"` 开新 tab，而该 tab 因 `chrome_url_overrides` 会再次加载 `newtab.html` → 本 Feature 默认开启 → setup() 触发 dedupe → 老 home tab 被关。结果是：**每次点普通书签，老 home tab 在背景里被自动关掉、新 home tab 出现在前面**——用户看不到的副作用，但每窗口仍然只有且只有一个 home tab，"每窗口一个首页"的承诺默认始终成立（用户可在 ⚙ 关闭该 Feature 后主动放弃）。这不是 bug，是新策略下 dedup 的高频触发形态；旧策略（原地替换）下 dedup 只在 Ctrl+T / Home 键 / 会话恢复时触发。
 
 ## 已验证的关键事实（踩坑记录）
 

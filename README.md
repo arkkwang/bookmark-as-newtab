@@ -53,7 +53,6 @@ bookmark-newtab/
 │   ├── bookmark-view.js        coordinates read → beforeRender → render → afterRender
 │   ├── links.js                click handler: chrome:// routing + fan-out to enabled click recorders
 │   ├── controls.js             column slider
-│   ├── home-dedupe.js          single home tab per window
 │   ├── feature-controls.js     ⚙ button + popover for feature settings (toggle / reset)
 │   ├── url.js                  canonicalize() — shared URL identity helper
 │   └── features/
@@ -62,6 +61,8 @@ bookmark-newtab/
 │       ├── frequent-sort/
 │       │   ├── index.js        subscribes to rendering and clicks; owns sorting policy
 │       │   └── usage-tracker.js private click-history storage; existing clickHistory key
+│       ├── single-home-tab/
+│       │   └── index.js        closes older home tabs in the same window on each load
 │       └── search/
 │           ├── index.js        search input and direct DOM highlights
 │           ├── match.js        pure query normalization, indexing and ranking
@@ -229,8 +230,10 @@ to the native browser behavior. Why each URL class takes its path:
 Opening a new tab, pressing the Home key, or restoring a session can stack up
 multiple copies of this page in one window. On every load the page closes the
 older home tabs in its own window, so at most one stays open per window
-(other windows are left alone). Mechanism and rationale:
-`modules/home-dedupe.js` header, `docs/decisions/2026-09-06-single-home-tab.md`.
+(other windows are left alone). The behavior is the `single-home-tab`
+feature, toggleable in ⚙ (default on). Mechanism and rationale:
+`modules/features/single-home-tab/index.js` header,
+`docs/decisions/2026-09-06-single-home-tab.md`.
 
 ## Permissions
 
@@ -238,9 +241,9 @@ older home tabs in its own window, so at most one stays open per window
 - `favicon` — render favicons via the `chrome-extension://<id>/_favicon/` endpoint
 - `storage` — persist the manual column count, per-feature enabled state, and
   click history (used by the frequent-sort feature)
-- `tabs` — see tab URLs so home-dedupe can tell which tabs show this page
-  (without it `chrome.tabs.query()` reports every url as `undefined`, even
-  our own pages)
+- `tabs` — see tab URLs so the single-home-tab feature can tell which tabs
+  show this page (without it `chrome.tabs.query()` reports every url as
+  `undefined`, even our own pages)
 
 The special-URL workaround itself needs no `tabs` permission; basic
 `tabs.create` works without it.
