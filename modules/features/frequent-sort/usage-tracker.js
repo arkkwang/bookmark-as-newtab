@@ -3,7 +3,7 @@
 //
 // Why we count ourselves
 // ----------------------
-// ADR 2026-09-04 forbids writing chrome.bookmarks, and we want to avoid
+// This frequency feature does not write chrome.bookmarks, and we avoid
 // chrome.history (it would introduce a permission prompt). Click-driven
 // features learn what is "frequent" by counting clicks here — no
 // chrome.history permission, no external API. Address-bar visits are

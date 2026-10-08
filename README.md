@@ -213,6 +213,22 @@ storage conventions are documented in
 current interface contract). The behaviors are in
 `docs/decisions/2026-09-17-bookmark-frequent-sort.md`.
 
+## Agent access (MCP)
+
+Enable **允许 Agent 访问书签** in ⚙, copy the extension Token and give it to
+an Agent. Its `bridge_pair({token})` tool starts pairing automatically. Optionally,
+preconfigure `BOOKMARK_BRIDGE_TOKEN` instead; the first bookmark call uses it.
+Neither mode bypasses the extension access switch.
+
+The stdio MCP process chooses a dynamic loopback port and opens a temporary,
+signed extension entry. The background handles bookmarks; no new-tab page needs
+to remain open and there is no manual “connect” button or fixed-port polling.
+Requires Chrome 116+, Node.js 22+, extension 1.1.0 and MCP 0.2.0 (not the old 0.1.0
+protocol). Release/deployment status is recorded in the verification document.
+
+Writes default to a preview; an applied batch can leave partial results if an
+operation fails. See [setup, token modes, troubleshooting and tools](modules/features/agent-bridge/README.md).
+
 ## Special URL handling
 
 Every bookmark click opens in a new tab and leaves the home tab in place.
@@ -237,7 +253,7 @@ feature, toggleable in ⚙ (default on). Mechanism and rationale:
 
 ## Permissions
 
-- `bookmarks` — read the bookmark tree
+- `bookmarks` — read the bookmark tree; the opt-in Agent Bridge also writes via this API
 - `favicon` — render favicons via the `chrome-extension://<id>/_favicon/` endpoint
 - `storage` — persist the manual column count, per-feature enabled state, and
   click history (used by the frequent-sort feature)

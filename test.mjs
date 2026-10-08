@@ -387,6 +387,7 @@ await test("feature exports match the plugin contract", () => {
   dispose();
 });
 
+await (await import("./test/agent-bridge.mjs")).runAgentBridgeTests({ test, section });
 await (await import("./test/features.mjs")).runFeatureTests({ test, section, storage });
 console.log(`\n${failures.length === 0 ? "PASS" : "FAIL"} — ${failures.length} failures`);
 if (failures.length) process.exitCode = 1;

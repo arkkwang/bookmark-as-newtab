@@ -1,0 +1,14 @@
+/* Feature-local access settings; no changes to the bookmark grid. */
+.agent-bridge-controls { position: relative; font-size: 12px; color: var(--text); }
+.agent-bridge-controls summary { cursor: pointer; color: var(--text-muted); }
+.agent-bridge-controls[open] { padding: 8px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius-card); max-width: 360px; }
+.agent-bridge-controls p { margin: 6px 0; overflow-wrap: anywhere; }
+.agent-bridge-controls button { cursor: pointer; margin: 4px 6px 0 0; }
+
+.agent-bridge-controls textarea { width: 100%; box-sizing: border-box; font-family: monospace; font-size: 11px; resize: vertical; border: 1px solid var(--card-border); border-radius: var(--radius-item); }
+.agent-bridge-controls details { margin-top: 8px; }
+
+.agent-bridge-setup p { white-space: pre-line; }
+.agent-bridge-controls [role=status] { font-weight: 600; }
+
+.agent-bridge-controls input[type=password] { display: block; width: 100%; box-sizing: border-box; padding: 5px; margin: 4px 0; border: 1px solid var(--card-border); border-radius: var(--radius-item); }

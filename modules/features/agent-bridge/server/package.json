@@ -1,0 +1,35 @@
+{
+  "name": "@arkkwang/bookmark-agent-bridge",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node main.js",
+    "test": "node --test test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "ws": "^8.18.0",
+    "zod": "^3.25.0"
+  },
+  "version": "0.2.0",
+  "description": "Local MCP bridge for the Bookmark as New Tab Chrome extension",
+  "bin": {
+    "bookmark-agent-bridge": "main.js"
+  },
+  "files": [
+    "main.js",
+    "mcp.js",
+    "relay.js",
+    "bridge.js",
+    "browser.js",
+    "protocol.js",
+    "tools.js",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "license": "UNLICENSED"
+}
