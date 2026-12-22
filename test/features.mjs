@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createFeatureRuntime } from "../modules/features/runtime.js";
+import * as config from "../modules/config.js";
+import * as collapse from "../modules/features/folder-collapse/index.js";
 import * as search from "../modules/features/search/index.js";
 import { quickSelect, keyboardSwitch } from "../modules/features/search/options.js";
 import * as frequentSort from "../modules/features/frequent-sort/index.js";
@@ -26,6 +28,13 @@ class Element {
       contains: (name) => this.className.split(/\s+/).includes(name),
     };
   }
+  get firstElementChild() { return this.children[0]; }
+  replaceWith(child) {
+    child.remove();
+    child.parent = this.parent;
+    this.parent.children[this.parent.children.indexOf(this)] = child;
+    this.parent = null;
+  }
   get textContent() { return this.ownText + this.children.map((child) => child.textContent).join(""); }
   set textContent(text) { this.replaceChildren(); this.ownText = text; }
   appendChild(child) { child.remove(); child.parent = this; this.children.push(child); return child; }
@@ -40,7 +49,8 @@ class Element {
   }
   setAttribute(name, value) { this.attrs[name] = value; }
   getAttribute(name) { return this.attrs[name] ?? this[name] ?? null; }
-  addEventListener(name, callback) {
+  addEventListener(name, callback, { signal } = {}) {
+    signal?.addEventListener("abort", () => this.removeEventListener(name, callback));
     if (!this.listeners.has(name)) this.listeners.set(name, new Set());
     this.listeners.get(name).add(callback);
   }
@@ -144,6 +154,218 @@ export async function runFeatureTests({ test, section, storage }) {
   });
 
   section("feature lifecycle and rendering boundaries");
+  await test("visibility combines independent declarations before notifying consumers and rejects stale writes", async () => {
+    storage.clear();
+    const views = [], writers = new Map();
+    const consumer = {
+      id: "consumer", defaultEnabled: true,
+      setup: ({ onVisibleItems }) => onVisibleItems((items) => views.push(items.map(({ node }) => node.id))),
+    };
+    const producer = (id, indices) => ({
+      id, defaultEnabled: true,
+      setup: ({ onAfterRender }) => onAfterRender((items, setHiddenItems) => {
+        writers.set(id, setHiddenItems);
+        setHiddenItems(indices.map((i) => items[i]).filter(Boolean));
+      }),
+    });
+    // Register the consumer first. It must never receive a partially filtered view.
+    const runtime = createFeatureRuntime([consumer, producer("a", [0, 1]), producer("b", [1])]);
+    await runtime.init(installDOM());
+    const makeItems = () => [0, 1, 2].map((id) => ({ node: { id }, element: new Element() }));
+    const items = makeItems();
+    try {
+      runtime.afterRender(items);
+      assert.deepEqual(views, [[2]]);
+      const stale = writers.get("a");
+      stale([items[0]]);
+      assert.equal(views.length, 1, "overlapping declarations still hide item 1");
+      assert.equal(await runtime.setEnabled("a", false), false);
+      stale(items);
+      assert.deepEqual(views, [[2], [0, 2]]);
+      assert.equal(items[1].element.hidden, true);
+      const oldView = writers.get("b");
+      const next = makeItems();
+      runtime.afterRender(next);
+      oldView([]);
+      assert.equal(next[1].element.hidden, true);
+      await runtime.setEnabled("consumer", false);
+      writers.get("b")([]);
+      assert.equal(views.length, 3);
+      await runtime.setEnabled("consumer", true);
+      assert.deepEqual(views.at(-1), [0, 1, 2]);
+      writers.get("b")(next);
+      assert.deepEqual(views.at(-1), []);
+      await runtime.dispose();
+      assert.ok(next.every(({ element }) => !element.hidden));
+    } finally { await runtime.dispose(); }
+  });
+  await test("search follows any visible view without rereading or replacing bookmarks", async () => {
+    storage.clear();
+    const host = installDOM();
+    let hide;
+    const filter = { id: "filter", defaultEnabled: true, setup: ({ onAfterRender }) =>
+      onAfterRender((items, setHiddenItems) => { hide = setHiddenItems; }) };
+    const runtime = createFeatureRuntime([search, filter]);
+    await runtime.init(host);
+    try {
+      const items = render(new Element(), seed());
+      runtime.afterRender(items);
+      const input = descendants(host.controlsSlot).find((el) => el.tagName === "INPUT");
+      const git = items.at(-1);
+      await type(input, "github");
+      assert.ok(git.element.classList.contains("tile-search-selected"));
+      hide([git]);
+      assert.ok(!git.element.classList.contains("tile-search-hit"));
+      assert.ok(!git.element.classList.contains("tile-search-selected"));
+      await runtime.setEnabled(filter.id, false);
+      assert.ok(git.element.classList.contains("tile-search-selected"));
+      assert.equal(input.value, "github");
+    } finally { await runtime.dispose(); }
+  });
+  await test("config filters local changes by prefix, batches deletes and unsubscribes", async () => {
+    storage.clear();
+    const batches = [];
+    const stop = config.subscribe("demo.", (changes) => batches.push(changes));
+    const { local, onChanged } = chrome.storage;
+    const getKeys = local.getKeys;
+    try {
+      await config.set("other", true);
+      onChanged.emit({ "demo.a": { newValue: 0 } }, "sync");
+      assert.equal(batches.length, 0);
+      await config.set("demo.a", false);
+      assert.equal(await config.get("demo.a"), false);
+      await local.set({ "demo.b": 1, other: false });
+      assert.deepEqual(batches[1].map(([key]) => key), ["demo.b"]);
+      local.getKeys = undefined;
+      const keys = await config.keys("demo.");
+      assert.deepEqual(keys, ["demo.a", "demo.b"]);
+      await config.remove(keys);
+      assert.deepEqual(batches[2].map(([key]) => key), keys);
+    } finally { local.getKeys = getKeys; stop(); }
+    await config.set("demo.a", 1);
+    assert.equal(batches.length, 3);
+  });
+  await test("folder setup observes changes during the initial read and releases subscriptions", async () => {
+    storage.clear();
+    const { local, onChanged } = chrome.storage;
+    const initial = onChanged.listeners.size;
+    const getKeys = local.getKeys;
+    const snapshot = deferred();
+    const runtime = createFeatureRuntime([collapse]);
+    const host = installDOM();
+    const started = deferred();
+    try {
+      local.getKeys = () => { started.resolve(); return snapshot.promise; };
+      const ready = runtime.init(host);
+      await started.promise;
+      onChanged.emit({ "folder.collapsed.folder": { oldValue: true }, "folder.collapsed.other": { newValue: true } });
+      snapshot.resolve(["folder.collapsed.folder"]);
+      await ready;
+      const tree = seed();
+      tree[0].children.push({ id: "other", children: [] });
+      const items = render(new Element(), tree);
+      runtime.afterRender(items);
+      assert.equal(items[2].element.hidden, false);
+      assert.equal(items.at(-1).element.firstElementChild.getAttribute("aria-expanded"), "false");
+      await runtime.setEnabled(collapse.id, false);
+      assert.equal(onChanged.listeners.size, initial);
+      local.getKeys = async () => { throw new Error("read failed"); };
+      await assert.rejects(runtime.setEnabled(collapse.id, true), /read failed/);
+      assert.equal(onChanged.listeners.size, initial);
+    } finally { local.getKeys = getKeys; await runtime.dispose(); }
+  });
+  await test("parent reset removes descendant keys even before another window's change arrives", async () => {
+    storage.clear();
+    const runtime = createFeatureRuntime([collapse]);
+    await runtime.init(installDOM());
+    try {
+      const tree = seed();
+      tree[0].children[0].children = [{ id: "sub", children: [{ id: "deep", children: [] }] }];
+      const items = render(new Element(), tree);
+      runtime.afterRender(items);
+      for (const action of ["collapse", "expand"]) {
+        // Persisted elsewhere, not yet in this window's event stream.
+        storage.set("folder.collapsed.deep", true);
+        storage.set("folder.collapsed.sub", true);
+        items[1].element.firstElementChild.emit("click");
+        assert.equal(storage.has("folder.collapsed.deep"), false, action);
+        assert.equal(storage.has("folder.collapsed.sub"), false, action);
+      }
+    } finally { await runtime.dispose(); }
+  });
+  await test("parent toggles reset all descendant folds, preserving sibling state across reloads", async () => {
+    storage.clear();
+    const host = installDOM();
+    const tree = seed();
+    const folder = tree[0].children[0];
+    const deep = { id: "deep", title: "三级", children: [folder.children.pop()] };
+    folder.children.unshift({ id: "child", title: "工具", children: [deep] });
+    tree[0].children.push({ id: "other", title: "工具", children: [] });
+    const runtime = createFeatureRuntime([collapse]);
+    const root = new Element();
+    const mount = () => {
+      const items = render(root, tree);
+      runtime.afterRender(items);
+      return items;
+    };
+    await runtime.init(host);
+    try {
+      const [, parent, child, nested, link, , , sibling] = mount();
+      const button = (item) => item.element.firstElementChild;
+      button(sibling).emit("click");
+      button(nested).emit("click");
+      assert.equal(link.element.hidden, true);
+      button(parent).emit("click");
+      assert.equal(button(nested).getAttribute("aria-expanded"), "true");
+      button(parent).emit("click");
+      assert.equal(link.element.hidden, false);
+      button(child).emit("click");
+      button(parent).emit("click");
+      assert.equal(storage.has("folder.collapsed.child"), false);
+      assert.equal(storage.has("folder.collapsed.deep"), false);
+      const stale = button(parent);
+      assert.equal(await runtime.setEnabled(collapse.id, false), false);
+      assert.equal(storage.get("feature.folder-collapse.enabled"), false);
+      assert.equal(button(parent).tagName, "SVG");
+      assert.equal(link.element.hidden, false);
+      stale.emit("click");
+      assert.equal(storage.get("folder.collapsed.folder"), true);
+      assert.equal(await runtime.setEnabled(collapse.id, true), false);
+      assert.equal(link.element.hidden, true);
+      button(parent).emit("click");
+      assert.equal(link.element.hidden, false);
+      const next = mount();
+      assert.equal(button(next.at(-1)).getAttribute("aria-expanded"), "false");
+      assert.equal(button(next[2]).getAttribute("aria-expanded"), "true");
+      assert.equal(next[4].element.hidden, false);
+    } finally { await runtime.dispose(); }
+  });
+  await test("folder reset clears only fold state, even when disabled", async () => {
+    storage.clear();
+    storage.set("folder.collapsed.folder", true);
+    storage.set("folder.collapsed.deleted", true);
+    storage.set("manualColumnCount", 6);
+    const runtime = createFeatureRuntime([collapse]);
+    await runtime.init(installDOM());
+    try {
+      const items = render(new Element(), seed());
+      runtime.afterRender(items);
+      const button = items[1].element.firstElementChild;
+      assert.equal(items[2].element.hidden, true);
+      assert.equal(await runtime.clearFeatureState(collapse.id), false);
+      assert.equal(items[2].element.hidden, false);
+      assert.equal(button.getAttribute("aria-expanded"), "true");
+      assert.equal(storage.has("folder.collapsed.deleted"), false);
+      button.emit("click");
+      await runtime.setEnabled(collapse.id, false);
+      await runtime.clearFeatureState(collapse.id);
+      assert.equal(storage.has("folder.collapsed.folder"), false);
+      assert.equal(storage.get("feature.folder-collapse.enabled"), false);
+      assert.equal(storage.get("manualColumnCount"), 6);
+      await runtime.setEnabled(collapse.id, true);
+      assert.equal(items[2].element.hidden, false);
+    } finally { await runtime.dispose(); }
+  });
   await test("quick selection skips folders, switches, opens fresh results and obeys saved toggles", async () => {
     storage.clear();
     const host = installDOM();
@@ -384,7 +606,7 @@ export async function runFeatureTests({ test, section, storage }) {
   });
   await test("search cleans its listeners when setup fails after attachment", () => {
     const host = installDOM();
-    assert.throws(() => search.setup({ ...host, onAfterRender() { throw new Error("subscribe failed"); } }), /subscribe failed/);
+    assert.throws(() => search.setup({ ...host, onVisibleItems() { throw new Error("subscribe failed"); } }), /subscribe failed/);
     assert.equal(document.listeners.get("click").size, 0);
     assert.equal(host.controlsSlot.children.length, 0);
   });
@@ -477,7 +699,7 @@ export async function runFeatureTests({ test, section, storage }) {
   await test("IME live updates, blank-page focus and disposal remain feature-local", async () => {
     const host = installDOM();
     let notify;
-    const dispose = search.setup({ ...host, onAfterRender(callback) { notify = callback; return () => {}; } });
+    const dispose = search.setup({ ...host, onVisibleItems(callback) { notify = callback; return () => {}; } });
     const root = new Element();
     const items = render(root, [{ title: "输入", children: [] }]);
     notify(items);

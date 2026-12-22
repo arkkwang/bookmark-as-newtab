@@ -8,13 +8,17 @@ export function makeQuery(value, composing = false) {
   return { text, phonetic: normalize(pinyin(text, { toneType: "none", type: "array" }).join("")) };
 }
 
-export function indexItems(items) {
+// Visibility changes reuse item identities; a new render supplies new items.
+export function indexItems(items, cache) {
   return items.map((item) => {
+    if (cache?.has(item)) return cache.get(item);
     const { title = "", url = "" } = item.node;
     const syllables = pinyin(title, { toneType: "none", type: "array" });
     const full = normalize(syllables.join("").replace(/\s+/g, ""));
     const initials = normalize(syllables.map((part) => Array.from(part)[0] || "").join("").replace(/\s+/g, ""));
-    return { item, haystack: normalize([title, url, full, initials, full].join(" ")) };
+    const entry = { item, haystack: normalize([title, url, full, initials, full].join(" ")) };
+    cache?.set(item, entry);
+    return entry;
   });
 }
 

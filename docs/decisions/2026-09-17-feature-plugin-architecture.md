@@ -1,7 +1,15 @@
-# Feature 架构：独立生命周期与三个宿主扩展点
+# Feature 架构：独立生命周期与宿主扩展点
 
 日期：2026-09-17
 状态：已实施；替代此前 apply / decorate / mount 与每次输入整页重渲染的方案。
+
+## 设计原则：Feature 相互透明
+
+独立 Feature 不直接依赖彼此。移除一个 Feature 及其注册项，不应要求修改其他 Feature 的实现。不要读取其他 Feature 的配置、私有 DOM、CSS 类或内部状态来推断其行为。
+
+需要协作时，先找出不涉及具体业务的公共能力，由宿主提供。**如果无法自然地抽象出公共能力，优先放弃这项联动，而不是把跨 Feature 的业务判断搬进主干。** 评审时可检查：去掉具体 Feature 的名字后，接口及其规则是否仍能解释清楚？
+
+例如，宿主可以合并条目的隐藏声明并发布可见列表，但不决定“搜索命中时是否展开文件夹”。折叠只声明隐藏范围，搜索只消费可见列表，两者都不需要知道对方是否启用。
 
 ## 职责边界
 
@@ -10,12 +18,14 @@
 ```text
 main.js
   ├─ features/index.js             只注册具体 Feature
-  │    └─ runtime.js               启停、持久化、样式和订阅生命周期
+  │    └─ runtime.js               启停、持久化、样式、订阅和视图可见性
   ├─ bookmark-view.js              读取 → 渲染前订阅 → 基础渲染 → 渲染后通知
   ├─ render.js                     只生成 DOM 与 node/element 映射
   └─ links.js                      原生链接处理与通用点击通知
 
 features/
+  folder-collapse/
+    index.js                       文件夹按钮、折叠记录与隐藏范围声明
   search/
     index.js                       输入、焦点、DOM 高亮与清理
     match.js                       纯匹配与排序
@@ -43,7 +53,7 @@ export function setup(ctx) {
 export async function clear() { /* 可选：重置持久化数据 */ }
 ```
 
-`setup` 与返回的 disposer 可以是同步或异步；afterRender、bookmarkClick 回调是同步通知，beforeRender 回调允许异步。
+`setup` 与返回的 disposer 可以是同步或异步；afterRender、可见视图、bookmarkClick 回调是同步通知，beforeRender 回调允许异步。
 
 ctx 仅提供：
 
@@ -52,10 +62,11 @@ ctx 仅提供：
 | `controlsSlot` | 当前 Feature 独享的 DOM 插槽，由 runtime 创建和移除 |
 | `controlsElement` | 宿主控件区元素；用于判断点击是否属于控件，不依赖宿主选择器 |
 | `onBeforeRender(callback)` | 接收本次渲染的树副本，可调整顺序；不改书签元数据，不写 chrome.bookmarks |
-| `onAfterRender(callback)` | 接收提交后的 `{ node, element, labelElement }[]`；node 只读，DOM 效果由 Feature 自己管理 |
+| `onAfterRender(callback)` | 回调接收 `(items, setHiddenItems)`；`items` 为完整的 `{ node, element, labelElement }[]`，节点只读 |
+| `onVisibleItems(callback)` | 接收按渲染顺序排列的可见条目，只消费结果，不反过来声明隐藏范围 |
 | `onBookmarkClick(callback)` | 接收 URL；只处理主页面中无修饰键的左键书签点击 |
 
-三种订阅均返回取消函数，runtime 也会在释放实例时统一清理。ctx 不提供重渲染、书签读取、根 DOM 替换等能力。
+所有订阅均返回取消函数，runtime 也会在释放实例时统一清理。ctx 不提供重渲染、书签读取、根 DOM 替换等能力。
 
 ## 宿主渲染
 
@@ -65,9 +76,24 @@ beforeRender 按 Feature 注册顺序执行。每个回调在独立副本上运�
 
 `render()` 无 Feature import、无 Feature 字段条件判断。它构造标题、文件夹与书签元素，并返回数据和元素的映射。宿主在提交 DOM 后调用 `afterRender(items)`。当前渲染失败时通知空映射，让视觉 Feature 释放旧引用。
 
+## 配置与跨窗口通知
+
+`modules/config.js` 封装 `chrome.storage.local`，提供 `get(key)`、`set(key, value)`、`remove(keyOrKeys)`、`keys(prefix)` 和 `subscribe(prefix, callback)`。各 Feature 自己定义键名和业务规则。配置模块不保存第二份状态，也不决定是否刷新页面。
+
+`subscribe` 只转发 local 区域匹配前缀的变更，每次通知提供一批 `[key, { oldValue, newValue }]`，删除时没有 `newValue`。本窗口写入也会收到通知，处理通知只更新视图，不回写存储。订阅方应在读取初始快照前开始监听，保护读取期间收到的变更，并在关闭及初始化失败时取消监听。
+
+首个接入方是文件夹折叠。`folder.collapsed.<书签 ID>` 存在即表示折叠。切换父文件夹时按书签树删除全部后代文件夹的键，不依赖当前窗口的缓存。重置按前缀清除记录，其他窗口通过同一订阅恢复展开，无需重载。Feature 开关、布局和点击历史仍使用原有机制。
+
+## 视图可见性
+
+- `onAfterRender` 始终收到完整视图。调用 `setHiddenItems(items)` 用当前视图中的条目对象替换本 Feature 的整份隐藏声明；传空集合即撤回。每个 Feature 只有一份声明，不能直接写条目的 `hidden` 属性。
+- 宿主等所有同步渲染回调完成后，合并各声明的并集，统一更新 DOM，再通过 `onVisibleItems` 发布结果。只要还有一个 Feature 声明隐藏，条目就不可见。这里的可见性不指滚动位置或是否在屏幕内。
+- 每次提交新视图都会发布一次（包括空视图）。同一视图内只有可见列表发生变化时才再次发布；新启用的订阅者立即收到当前结果。更新可见性不重读书签、不重新排序、不替换 DOM。
+- 关闭 Feature 时自动撤回它的声明；新视图提交后，先前的声明和旧回调持有的写入函数失效。
+
 ## 搜索
 
-搜索只订阅 afterRender，收到新映射时建立索引并重新应用当前查询。输入只计算匹配和更新已有元素，不调用宿主刷新、不重新读取书签或 storage、不触发排序，也不修改书签节点。
+搜索只订阅 `onVisibleItems`，只匹配当前可见条目。可见列表变化时按条目身份复用拼音索引并重新应用当前查询。输入只计算匹配和更新已有元素，不调用宿主刷新、不重新读取书签或 storage、不触发排序，也不修改书签节点。
 
 查询统一小写、中文转无声调拼音；输入法组合期间去除拼音分隔引号、空格和逗号。原始查询仅保留用于文字高亮。
 
@@ -94,5 +120,7 @@ Usage Tracker 当前没有独立用户功能或其他消费者，因此不独立
 - CSS 随实例加载和移除。公共布局、配色与设置弹窗属于应用层，具体样式属于 Feature 自己。
 
 ## 验证
+
+`node test/folder-windows.cjs` 使用 Playwright 在 Chromium 临时配置中加载真实扩展，验证三窗口同步、父级重置后新窗口读取的状态和跨窗口重置。可用 `BROWSER_EXECUTABLE` 指向支持加载解压扩展的完整 Chromium。
 
 `node test.mjs` 覆盖匹配、输入法、原始树不变、输入不触发读取或重渲染、视图更新后重新高亮、启停并发、挂载失败清理、存储失败回滚、异步渲染旧结果丢弃，以及关闭频率排序停止记录点击。

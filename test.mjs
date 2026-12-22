@@ -8,10 +8,22 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, resolve } from "node:path";
 
 const storage = new Map();
+const listeners = new Set();
+function emitChanges(changes, area = "local") {
+  if (Object.keys(changes).length) for (const listener of listeners) listener(changes, area);
+}
 globalThis.chrome = {
   storage: {
+    onChanged: {
+      addListener: (fn) => listeners.add(fn),
+      removeListener: (fn) => listeners.delete(fn),
+      emit: emitChanges,
+      listeners,
+    },
     local: {
+      async getKeys() { return Array.from(storage.keys()); },
       async get(key) {
+        if (key === null) return Object.fromEntries(storage);
         if (typeof key === "string") return storage.has(key) ? { [key]: storage.get(key) } : {};
         if (Array.isArray(key)) {
           const out = {};
@@ -20,8 +32,24 @@ globalThis.chrome = {
         }
         return {};
       },
-      async set(obj) { for (const [k, v] of Object.entries(obj)) storage.set(k, v); },
-      async remove(key) { if (typeof key === "string") storage.delete(key); },
+      async set(obj) {
+        const changes = {};
+        for (const [k, v] of Object.entries(obj)) {
+          if (storage.get(k) === v) continue;
+          changes[k] = { oldValue: storage.get(k), newValue: v };
+          storage.set(k, v);
+        }
+        emitChanges(changes);
+      },
+      async remove(key) {
+        const changes = {};
+        for (const k of [key].flat()) {
+          if (!storage.has(k)) continue;
+          changes[k] = { oldValue: storage.get(k) };
+          storage.delete(k);
+        }
+        emitChanges(changes);
+      },
     },
   },
   runtime: {

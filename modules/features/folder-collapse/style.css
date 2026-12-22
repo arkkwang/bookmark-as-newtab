@@ -1,0 +1,18 @@
+.folder-toggle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 24px;
+  height: 24px;
+  margin: 0 -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #8190a5;
+  cursor: pointer;
+}
+.folder-toggle:hover { background: var(--accent-soft); color: var(--accent); }
+.folder-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.folder-toggle[aria-expanded="true"] .tile-icon > path {
+  d: path("M1 3h4.5l1.4 1.5H14V6H3L1 12z M4 7h12l-2 6H2z");
+}

@@ -52,15 +52,17 @@ bookmark-newtab/
 │   ├── render.js               base DOM construction; returns node/element mappings
 │   ├── bookmark-view.js        coordinates read → beforeRender → render → afterRender
 │   ├── links.js                click handler: chrome:// routing + fan-out to enabled click recorders
+│   ├── config.js               shared local settings and prefix-based change subscriptions
 │   ├── controls.js             column slider
 │   ├── feature-controls.js     ⚙ button + popover for feature settings (toggle / reset)
 │   ├── url.js                  canonicalize() — shared URL identity helper
 │   └── features/
 │       ├── index.js            concrete feature registration
-│       ├── runtime.js          setup/disposal, settings, styles and three extension points
+│       ├── runtime.js          setup/disposal, settings, styles and shared view visibility
 │       ├── frequent-sort/
 │       │   ├── index.js        subscribes to rendering and clicks; owns sorting policy
 │       │   └── usage-tracker.js private click-history storage; existing clickHistory key
+│       ├── folder-collapse/     folder icon controls, visibility and saved state
 │       ├── single-home-tab/
 │       │   └── index.js        closes older home tabs in the same window on each load
 │       └── search/
@@ -109,6 +111,13 @@ while retaining their saved choices. Existing storage keys remain unchanged.
 last 7 days are sorted to the front, descending by click count. Others
 stay in chrome's original order. Toggling the feature off restores
 chrome's order; 重置 wipes the click history.
+
+**折叠文件夹** — enabled by default. Click a folder icon to hide or show its
+contents. Toggling a parent resets all descendants to expanded. Collapsed
+folders are remembered across new tabs. Folding, expanding and resetting sync
+across open windows with the feature enabled. Turning the feature off shows all
+bookmarks without clearing saved folds. 重置 expands all folders and clears
+saved folds without changing the feature switch. Search only selects visible items.
 
 **搜索书签** — top-right search box. Locates bookmarks and folder labels
 by scoring against `title + URL + full pinyin + initials + full pinyin`, joined
@@ -188,12 +197,17 @@ can focus search immediately; clicking non-interactive page space focuses
 search without intercepting links or settings controls. See
 [Chrome's override-page guidance](https://developer.chrome.com/docs/extensions/develop/ui/override-chrome-pages).
 
+Features must not depend on one another. Share only generic host capabilities,
+not feature-specific policies. If an interaction cannot be expressed that way,
+prefer omitting it over coupling features through the host.
+
 Features subscribe during `setup(ctx)` and return cleanup for their own effects:
 
 | Feature | Subscriptions |
 | --- | --- |
 | `frequent-sort` | `onBeforeRender(tree)` + `onBookmarkClick(url)` |
-| `search` | `onAfterRender(items)`; input updates its own DOM directly |
+| `folder-collapse` | `onAfterRender((items, setHiddenItems) => …)`; declares which items to hide |
+| `search` | `onVisibleItems(callback)`; searches the visible list without inspecting the DOM |
 
 Each feature owns a directory under `modules/features/` containing `index.js`
 and its optional `style.css`. Export `stylesheet = new URL("./style.css",

@@ -1,4 +1,4 @@
-// Feature lifecycle and the three host extension points. No feature semantics.
+// Feature lifecycle and host extension points. No feature semantics.
 // setup(ctx) may return a disposer. Subscriptions belong to that setup instance;
 // the runtime removes them even if setup fails. Features clean up their own
 // listeners/timers on setup failure and in dispose().
@@ -24,6 +24,8 @@ export function createFeatureRuntime(features) {
     finally {
       scope.before.clear();
       scope.after.clear();
+      scope.visible.clear();
+      scope.hidden.clear();
       scope.click.clear();
       scope.slot.remove();
       scope.style?.remove();
@@ -31,7 +33,10 @@ export function createFeatureRuntime(features) {
   }
 
   async function prepare(feature) {
-    const scope = { settings: new Map(), before: new Set(), after: new Set(), click: new Set(), slot: document.createElement("div") };
+    const scope = {
+      settings: new Map(), before: new Set(), after: new Set(), click: new Set(),
+      visible: new Set(), hidden: new Set(), slot: document.createElement("div"),
+    };
     scope.slot.className = "feature-slot";
     const subscribe = (listeners) => (callback) => {
       listeners.add(callback);
@@ -50,6 +55,7 @@ export function createFeatureRuntime(features) {
         controlsElement: host.controlsElement,
         onBeforeRender: subscribe(scope.before),
         onAfterRender: subscribe(scope.after),
+        onVisibleItems: subscribe(scope.visible),
         onBookmarkClick: subscribe(scope.click),
       });
       for (const setting of feature.settings || []) {
@@ -62,11 +68,44 @@ export function createFeatureRuntime(features) {
     }
   }
 
-  function notify(callbacks, value) {
+  function notify(callbacks, ...args) {
     for (const callback of [...callbacks]) {
-      try { callback(value); }
+      try { callback(...args); }
       catch (error) { console.error("features: notification failed", error); }
     }
+  }
+
+  // Each producer owns one declaration, valid only for this committed view.
+  function mountView(id, scope, view) {
+    scope.hidden.clear();
+    let mounting = true;
+    notify(scope.after, view.items, (items) => {
+      if (latestView !== view || active.get(id) !== scope) return;
+      scope.hidden = new Set(items);
+      if (!mounting) publishVisible();
+    });
+    mounting = false;
+  }
+
+  // Resolve all producers before notifying consumers, regardless of registration order.
+  function publishVisible(newScope) {
+    if (!latestView) return;
+    const hidden = new Set();
+    for (const scope of active.values()) {
+      for (const item of scope.hidden) hidden.add(item);
+    }
+    const visible = latestView.items.filter((item) => {
+      const hide = hidden.has(item);
+      if (item.element.hidden !== hide) item.element.hidden = hide;
+      return !hide;
+    });
+    const previous = latestView.visible;
+    if (previous && previous.length === visible.length && previous.every((item, i) => item === visible[i])) {
+      if (newScope) notify(newScope.visible, previous);
+      return;
+    }
+    latestView.visible = visible;
+    for (const scope of active.values()) notify(scope.visible, visible);
   }
 
   return {
@@ -128,8 +167,9 @@ export function createFeatureRuntime(features) {
         if (next) {
           active.set(id, next);
           // Visual-only features can activate on the current DOM immediately.
-          if (latestView) notify(next.after, latestView);
+          if (latestView) mountView(id, next, latestView);
         }
+        publishVisible(next);
         return needsRender;
       });
     },
@@ -160,11 +200,12 @@ export function createFeatureRuntime(features) {
       return tree;
     },
     afterRender(items) {
-      latestView = items;
+      latestView = { items, visible: null };
       for (const feature of features) {
         const scope = active.get(feature.id);
-        if (scope) notify(scope.after, items);
+        if (scope) mountView(feature.id, scope, latestView);
       }
+      publishVisible();
     },
     bookmarkClick(url) {
       for (const feature of features) {
@@ -176,6 +217,7 @@ export function createFeatureRuntime(features) {
       return enqueue(async () => {
         const scopes = [...active.values()];
         active.clear();
+        publishVisible();
         enabled.clear();
         latestView = null;
         host = null;

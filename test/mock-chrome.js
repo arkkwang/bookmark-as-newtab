@@ -12,7 +12,9 @@ window.chrome = {
   storage: {
     local: {
       _data: {},
+      async getKeys() { return Object.keys(this._data); },
       async get(key) {
+        if (key === null) return { ...this._data };
         if (typeof key === "string") {
           return this._data[key] !== undefined ? { [key]: this._data[key] } : {};
         }
@@ -32,20 +34,29 @@ window.chrome = {
           this._data[k] = v;
           changes[k] = { oldValue, newValue: v };
         }
-        // Notify onChanged listeners (the extension doesn't use these,
-        // but the API contract requires them to exist).
         if (window.chrome.storage._listeners) {
           for (const fn of window.chrome.storage._listeners) fn(changes, "local");
         }
       },
       async remove(key) {
-        delete this._data[key];
+        const changes = {};
+        for (const k of [key].flat()) {
+          if (!(k in this._data)) continue;
+          changes[k] = { oldValue: this._data[k] };
+          delete this._data[k];
+        }
+        if (Object.keys(changes).length) {
+          for (const fn of window.chrome.storage._listeners) fn(changes, "local");
+        }
       },
     },
-    _listeners: [],
+    _listeners: new Set(),
     onChanged: {
       addListener(fn) {
-        window.chrome.storage._listeners.push(fn);
+        window.chrome.storage._listeners.add(fn);
+      },
+      removeListener(fn) {
+        window.chrome.storage._listeners.delete(fn);
       },
     },
   },

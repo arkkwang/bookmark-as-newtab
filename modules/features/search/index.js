@@ -25,6 +25,7 @@ export function setup(ctx) {
   input.value = restoreSearchValue();
   let query = makeQuery(input.value);
   let index = [];
+  const entries = new WeakMap();
   let effects = [];
   let timer;
   let composing = false;
@@ -159,9 +160,9 @@ export function setup(ctx) {
     input.addEventListener("compositionend", onCompositionEnd);
     document.addEventListener("click", onPageClick);
     document.addEventListener("keydown", onKeyDown);
-    unsubscribe = ctx.onAfterRender((items) => {
+    unsubscribe = ctx.onVisibleItems((items) => {
       clearHighlights();
-      index = indexItems(items);
+      index = indexItems(items, entries);
       updateHighlights();
     });
     input.focus({ preventScroll: true });
